@@ -1175,7 +1175,7 @@ function makeLogo(z){
   return logo = {key, L, P};
 }
 function hud(){
-  g.setTransform(K, 0, 0, K, 0, 0); const w = weight(), slim = viewW < 700, top = safe.t + 30 / Math.max(S, .55), left = safe.l + 18, u = U, cx = viewW / 2, pulse = .65 + Math.sin(T * 4) * .35;
+  g.setTransform(K, 0, 0, K, 0, 0); const w = weight(), slim = viewW < 700, u = U, top = safe.t + Math.max(30 / Math.max(S, .55), 21 * u + 4), left = safe.l + 18, cx = viewW / 2, pulse = .65 + Math.sin(T * 4) * .35;   // màn cao: u dừng ở 1 nên top cũng phải dừng, chừa nửa ô điểm (21u) và 4 lề, không thì bảng điểm bị cắt ở mép trên
   if(camAlt < 600 && !D3.on){ g.fillStyle = '#fff'; for(const f of flakes){ g.globalAlpha = .3 + f.z * .35; g.beginPath(); g.arc(f.x * viewW, f.y * viewH, 1.6 * f.z + .5, 0, 7); g.fill(); } g.globalAlpha = 1; }
   if(mode === 'title'){
     const z = Math.min(slim ? 86 : 94, viewW / 7.1), y = viewH * (slim ? .15 : .17) + safe.t, {L} = makeLogo(z), full = L.reduce((a, l) => a + l.w, 0), tm = calm.matches ? 9 : hudS.title; let x = cx - full / 2;
