@@ -9,12 +9,15 @@ Hộp nhạc trong đêm tuyết: ấm, hơi tinh nghịch. Nhạc **nghe đư�
 - Xe nhẹ: chuông sáng và to lên, tuba biến mất.
 
 ## Giai điệu
-Nhịp 3/4, giọng Sol trưởng, 8 ô nhịp, giai điệu tự viết:
+Nhịp 3/4, tự viết. Đêm 1, 2, menu và đoạn kết dùng A rồi B (Sol trưởng). Đêm 3 dùng C (Mi thứ).
 
 ```
-Giai điệu:  B4 D5 F#5 | E5 -- D5 | G5 F#5 B4 | D5 -- -- |
-            C5 E5 G5  | F#5 -- E5 | D5 A4 B4  | G4 -- -- |
-Hợp âm:     G | C | Em | D | C | D | Am-D | G
+A  B4 D5 F#5 | E5 -- D5  | G5 F#5 B4 | D5 -- -- | C5 E5 G5 | F#5 -- E5 | D5 A4 B4   | G4 -- --
+   G           C           Em          D          C          D           D            G
+B  E5 G5 B5  | A5 -- F#5 | G5 E5 C5  | D5 -- -- | E5 D5 C5 | B4 D5 G5  | A5 F#5 D5  | G5 -- --
+   C           D           C           G          Am         G           D            G
+C  E5 G5 B5  | A5 -- G5  | F#5 A5 D5 | E5 -- -- | C5 E5 A5 | G5 -- E5  | F#5 D#5 B4 | E5 -- --
+   Em          Am          D           C          Am         Em          B            Em
 ```
 
 | Lúc | Tốc độ | Thay đổi |
@@ -36,6 +39,9 @@ Hợp âm:     G | C | Em | D | C | D | Am-D | G
 | Đâm | Tiếng ồn vỡ và tuba tụt giọng |
 | Bay mất | Còi trượt lên rất cao, im một nhịp, rồi "ting" |
 | Ngỗng | "Honk" |
+| Lời thoại | Tiếng "bíp" ngắn theo chữ: Moss trầm, Pip vừa, Lumi cao |
+| Qua mốc, xong đêm | Chuông rải đi lên |
+| Thua | Nhạc nghẹt lại như nghe dưới tuyết, chơi lại thì mở ra |
 | Sét | Nổ lách tách, sấm trầm |
 
 Bộ nén âm ở cuối giữ cho nhiều tiếng cùng lúc không bị rè. Mỗi hiệu ứng có thời gian nghỉ để không chồng tiếng.
