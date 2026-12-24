@@ -5,7 +5,7 @@ Xe tự bay về phía trước. Người chơi chỉ có một hành động: *
 
 1. Mỗi mức trọng lượng có một độ cao cân bằng. Xe luôn nhún về độ cao đó như treo trên lò xo.
 2. Thả quà: nhẹ đi, giật lên một cú rồi ổn định ở mức cao hơn.
-3. Nhặt quà (hộp treo dù): nặng thêm, chìm xuống.
+3. Nhặt quà (hộp treo dù): nặng thêm, chìm xuống. Có lúc gặp quà đôi, chìm rất mạnh.
 4. Hết quà: xe tăng tốc bay lên và mất hút. Kịp vớ được một hộp quà trên đường thì thoát.
 
 ## Điều khiển
@@ -39,6 +39,7 @@ Hộp nhặt sau cùng được thả trước.
 - Quà giữ đà bay của xe nên phải thả **trước** khi tới ống khói. Bay càng cao càng phải thả sớm.
 - Vòng tròn trên mái cho biết quà sẽ rơi vào đâu, và sáng vàng khi trúng ống khói. Đêm 3 vòng này mờ hơn.
 - Điểm = điểm quà x hệ số liên tiếp (x1 đến x5). Thả trượt thì về x1. Bỏ qua một nhà không mất hệ số.
+- Mỗi nhà chỉ nhận một món. Thả thêm vào nhà đã sáng thì hộp quà bị bật ra ("FULL!"), mất quà nhưng không mất hệ số.
 
 ## Chướng ngại
 | Ở dưới | Ở trên |

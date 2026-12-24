@@ -8,10 +8,10 @@ Tranh cắt giấy ban đêm: khối phẳng, góc bo tròn, viền tuyết dày
 ## Bảng màu
 | Dùng cho | Mã màu |
 |---|---|
-| Trời trên / dưới | `#141236` / `#4a3f86` |
-| Đồi xa / gần | `#2f2a66` / `#231f50` |
+| Trời trên / dưới | `#141236` / `#5a4a94` |
+| Đồi xa / gần | `#38317a` / `#2a2560` |
 | Tuyết | `#eef0ff`, bóng `#b9bdec` |
-| Nhà tối | `#3a3470`, cửa sổ `#1d1a45` |
+| Nhà tối | `#3a3470` và 3 màu gần đó, cửa sổ `#1d1a45` |
 | Nhà sáng | cửa sổ `#ffcf6b`, quầng `#ff9d4d` |
 | Xe | `#e8504f`, viền `#ffe2b8` |
 | Lumi | `#ffe27a` |

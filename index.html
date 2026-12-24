@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#141236">
+<title>Light Sleigh</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;background:#141236;overscroll-behavior:none}
+  body{position:fixed;inset:0;font-family:ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold","Trebuchet MS",system-ui,sans-serif;color:#eef0ff;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+  canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:pointer}
+  #safe{position:absolute;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0) env(safe-area-inset-right,0) env(safe-area-inset-bottom,0) env(safe-area-inset-left,0)}
+  .top{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));right:calc(12px + env(safe-area-inset-right,0px));display:flex;gap:8px}
+  button{font:inherit;font-weight:800;color:#eef0ff;background:#2f2a66;border:2px solid #5a50a8;border-radius:12px;min-height:44px;min-width:44px;padding:0 12px;font-size:14px;cursor:pointer}
+  button:focus-visible,input:focus-visible{outline:3px solid #ffe27a;outline-offset:2px}
+  #snd{padding:0;display:grid;place-items:center}
+  #snd svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+  #snd[aria-pressed=false] .on{display:none}
+  #snd[aria-pressed=true] .off{display:none}
+  #panel{position:absolute;inset:0;display:grid;place-items:center;background:rgba(12,10,36,.72);padding:12px;overflow:auto}
+  #panel[hidden]{display:none}
+  #box{width:min(420px,100%);background:#231f50;border:2px solid #5a50a8;border-radius:18px;padding:16px}
+  #box h2{margin:0 0 4px;font-size:18px}
+  #box p{margin:0 0 10px;font-size:13px;line-height:1.45;color:#b9bdec}
+  .row{display:grid;grid-template-columns:1fr auto;gap:0 10px;margin:8px 0;font-size:14px}
+  .row output{font-weight:800;color:#ffe27a;font-variant-numeric:tabular-nums}
+  .row input{grid-column:1/3;width:100%;height:26px;margin:0;accent-color:#ffcf6b}
+  .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  .acts button{flex:1}
+  #go{background:#e8504f;border-color:#ffb3a0}
+</style>
+</head>
+<body>
+<canvas id="cv" aria-label="Light Sleigh. Press Space, click or tap to drop a gift."></canvas>
+<div id="safe"></div>
+<div class="top">
+  <button id="tune" type="button">Chỉnh bay</button>
+  <button id="snd" type="button" aria-pressed="true" aria-label="Sound"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="on" d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/><path class="off" d="M17 9.5l5 5M22 9.5l-5 5"/></svg></button>
+</div>
+<div id="panel" hidden><div id="box"></div></div>
+
+<script>
+'use strict';
+/* =====================================================================
+   THÔNG SỐ CẢM GIÁC BAY: chỉnh ở đây.
+   Đơn vị: chiều cao vùng chơi là 660. Tốc độ tính theo đơn vị/giây.
+   ===================================================================== */
+const TUNE = {
+  SPEED: 235,          // tốc độ bay tới
+  START_GIFTS: 6,      // số quà lúc đầu
+  LIFT_TOP: 585,       // lực nâng: độ cao ngôi sao muốn kéo xe tới khi gần rỗng
+  WEIGHT_STEP: 44,     // trọng lượng: mỗi đơn vị làm xe thấp đi bao nhiêu
+  SPRING: 32,          // độ cứng lò xo: lớn thì xe về độ cao mới nhanh hơn
+  DAMP: 3.4,           // độ hãm: nhỏ thì nhún nhiều, lớn thì êm
+  HEAVY: 0.06,         // quán tính: xe nặng phản ứng chậm hơn bao nhiêu
+  DROP_KICK: 200,      // cú giật lên khi thả quà
+  CATCH_KICK: 130,     // cú chìm xuống khi nhặt quà
+  EMPTY_LIFT: 560,     // gia tốc bay vút khi hết quà
+  GIFT_GRAVITY: 900,   // quà rơi nhanh cỡ nào
+  CHIMNEY_ASSIST: 14,  // nới miệng ống khói cho dễ trúng
+  AIM_HELP: 2          // hỗ trợ ngắm: 0 tắt, 1 mờ, 2 rõ
+};
+const KINDS = {
+  small: {w: 1, pts: 100, size: 17},
+  big:   {w: 2, pts: 200, size: 24}
+};
+const BAND = 660, MIN_W = 560, FLOOR_PAD = 34;   // vùng chơi, bề ngang tối thiểu, dải tuyết dưới cùng
+const COL = {snow:'#eef0ff', shade:'#b9bdec', ink:'#1d1a45', wall:['#3a3470','#443a7c','#34306a','#4a3a72'], roof:['#5b3f86','#3f4a8c','#6a3f78'],
+  gifts:['#ff7a59','#35c2b0','#ffcf6b','#b48cff'], ribbon:['#ffe2b8','#fff3d6','#e8504f','#ffe27a']};
+
+/* ---------- tiện ích ---------- */
+const $ = id => document.getElementById(id);
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const lerp = (a, b, k) => a + (b - a) * k;
+let rnd = Math.random;
+const rr = (a, b) => a + rnd() * (b - a);
+const pick = a => a[Math.floor(rnd() * a.length)];
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const store = {get(k){try{return localStorage.getItem('lightsleigh_' + k);}catch(e){return null;}}, set(k, v){try{localStorage.setItem('lightsleigh_' + k, v);}catch(e){}}};
+
+/* ---------- khung hình ---------- */
+const cv = $('cv'), g = cv.getContext('2d');
+let W = 0, H = 0, S = 1, K = 1, viewW = 0, viewH = 0, baseY = 0, sleighSX = 0, res = 1, sky = null;
+const safe = {t: 0, l: 0, r: 0, b: 0};
+function resize(){
+  W = innerWidth; H = innerHeight;
+  const dpr = Math.min(devicePixelRatio || 1, 2) * res;
+  cv.width = Math.max(1, Math.round(W * dpr)); cv.height = Math.max(1, Math.round(H * dpr));
+  S = Math.min(H / BAND, W / MIN_W); K = S * dpr;
+  viewW = W / S; viewH = H / S;
+  baseY = viewH - FLOOR_PAD - (viewH - BAND) * 0.4;          // màn dọc: phần thừa chia cho trời và đường phố
+  sleighSX = clamp(viewW * 0.27, 150, 380);
+  const c = getComputedStyle($('safe'));
+  safe.t = parseFloat(c.paddingTop) / S || 0; safe.r = parseFloat(c.paddingRight) / S || 0;
+  safe.b = parseFloat(c.paddingBottom) / S || 0; safe.l = parseFloat(c.paddingLeft) / S || 0;
+  buildSky();
+}
+function buildSky(){
+  sky = document.createElement('canvas'); sky.width = cv.width; sky.height = cv.height;
+  const c = sky.getContext('2d'), h = sky.height, w = sky.width, gr = c.createLinearGradient(0, 0, 0, h);
+  gr.addColorStop(0, '#141236'); gr.addColorStop(.55, '#2c2766'); gr.addColorStop(1, '#5a4a94');
+  c.fillStyle = gr; c.fillRect(0, 0, w, h);
+  let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for(let i = 0; i < 90; i++){ c.globalAlpha = .25 + r() * .6; c.fillStyle = '#fff'; c.beginPath(); c.arc(r() * w, r() * h * .62, (.6 + r() * 1.3) * K, 0, 7); c.fill(); }
+  c.globalAlpha = 1;
+  const mx = w * .85, my = h * .3, mr = 46 * K, mg = c.createRadialGradient(mx, my, mr * .6, mx, my, mr * 4);
+  mg.addColorStop(0, 'rgba(255,240,205,.32)'); mg.addColorStop(1, 'rgba(255,240,205,0)');
+  c.fillStyle = mg; c.fillRect(0, 0, w, h);
+  c.fillStyle = '#fff0cd'; c.beginPath(); c.arc(mx, my, mr, 0, 7); c.fill();
+  c.fillStyle = 'rgba(214,190,170,.4)';
+  for(const [a, b, d] of [[-.35, -.2, .2], [.3, .25, .26], [.1, -.5, .12]]){ c.beginPath(); c.arc(mx + a * mr, my + b * mr, d * mr, 0, 7); c.fill(); }
+}
+function glowSprite(rgb){
+  const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'), gr = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, `rgba(${rgb},.85)`); gr.addColorStop(.35, `rgba(${rgb},.3)`); gr.addColorStop(1, `rgba(${rgb},0)`);
+  x.fillStyle = gr; x.fillRect(0, 0, 128, 128); return c;
+}
+const GLOW = {warm: glowSprite('255,170,85'), star: glowSprite('255,226,122'), hot: glowSprite('255,120,100')};
+function glow(sp, x, y, r, a){ if(a <= .01) return; g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = clamp(a, 0, 1); g.drawImage(sp, x - r, y - r, r * 2, r * 2); g.restore(); }
+
+/* ---------- âm thanh: tạo hoàn toàn bằng Web Audio ---------- */
+const snd = {
+  ac: null, out: null, noise: null, on: store.get('sound') !== '0', last: {},
+  unlock(){
+    if(!this.on) return;
+    if(!this.ac){
+      const A = window.AudioContext || window.webkitAudioContext; if(!A) return;
+      try{
+        this.ac = new A(); const c = this.ac.createDynamicsCompressor(); c.threshold.value = -10; c.ratio.value = 5;
+        this.out = this.ac.createGain(); this.out.gain.value = .55; this.out.connect(c); c.connect(this.ac.destination);
+        this.noise = this.ac.createBuffer(1, this.ac.sampleRate, this.ac.sampleRate); const d = this.noise.getChannelData(0);
+        for(let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      }catch(e){ this.ac = null; return; }
+    }
+    if(this.ac.state !== 'running') this.ac.resume().catch(() => {});
+  },
+  ready(k, ms){ if(!this.on || !this.ac) return false; const n = performance.now(); if(n - (this.last[k] || -1e9) < ms) return false; this.last[k] = n; return true; },
+  tone(type, f, t, dur, vol, at){                                 // f: [tần số, thời điểm 0..1, ...]
+    const a = this.ac, o = a.createOscillator(), v = a.createGain(), s = a.currentTime + (at || 0);
+    o.type = type; o.frequency.setValueAtTime(f[0], s);
+    for(let i = 1; i < f.length; i += 2) o.frequency.exponentialRampToValueAtTime(f[i], s + f[i + 1] * dur);
+    v.gain.setValueAtTime(.0001, s); v.gain.exponentialRampToValueAtTime(vol, s + t); v.gain.exponentialRampToValueAtTime(.0001, s + dur);
+    o.connect(v); v.connect(this.out); o.start(s); o.stop(s + dur + .03); o.onended = () => v.disconnect(); return o;
+  },
+  hiss(type, f0, f1, q, dur, vol, at){
+    const a = this.ac, n = a.createBufferSource(), b = a.createBiquadFilter(), v = a.createGain(), s = a.currentTime + (at || 0);
+    n.buffer = this.noise; b.type = type; b.Q.value = q; b.frequency.setValueAtTime(f0, s); b.frequency.exponentialRampToValueAtTime(f1, s + dur);
+    v.gain.setValueAtTime(vol, s); v.gain.exponentialRampToValueAtTime(.0001, s + dur);
+    n.connect(b); b.connect(v); v.connect(this.out); n.start(s, Math.random() * .4, dur + .02); n.onended = () => v.disconnect();
+  },
+  drop(w){ if(!this.ready('drop', 40)) return; const f = 330 / Math.sqrt(w), d = .17 + .05 * w; this.tone('triangle', [f, f * 2.3, 1], .012, d, .34); this.hiss('bandpass', 700, 2600, 1, d, .12); },
+  catch(w){ if(!this.ready('catch', 60)) return; this.tone('sine', [150, 58, 1], .006, .16, .7); const o = this.tone('triangle', [340 / Math.sqrt(w), 150, 1], .01, .38, .2, .03), v = this.ac.createOscillator(), a = this.ac.createGain(); v.frequency.value = 17; a.gain.value = 45; v.connect(a); a.connect(o.frequency); v.start(); v.stop(this.ac.currentTime + .45); },
+  hit(n){ if(!this.ready('hit', 40)) return; this.tone('sine', [210, 95, .5, 330, 1], .01, .17, .6);
+    const sc = [392, 440, 493.9, 587.3, 659.3, 784, 880, 987.8], a = sc[Math.min(n - 1, 5)], b = sc[Math.min(n + 1, 7)];
+    [[a, .1], [b, .18], [a * 2, .26]].forEach(([f, t]) => { this.tone('sine', [f], .005, .5, .24, t); this.tone('sine', [f * 2.76], .003, .16, .07, t); }); },
+  miss(){ if(!this.ready('miss', 60)) return; this.tone('square', [170, 70, 1], .005, .13, .12); this.hiss('lowpass', 1500, 300, .7, .14, .3); },
+  low(){ if(!this.ready('low', 900)) return; this.tone('sine', [1318], .004, .12, .11); this.tone('sine', [1318], .004, .12, .11, .15); },
+  crash(){ if(!this.ready('crash', 200)) return; this.hiss('lowpass', 3200, 160, .7, .55, .8); this.tone('sawtooth', [185, 175, .3, 46, 1], .02, .85, .22, .08); this.tone('sine', [120, 40, 1], .004, .3, .8); },
+  away(){ if(!this.ready('away', 200)) return; this.tone('sine', [520, 2900, 1], .03, .75, .24); this.tone('sine', [2637], .004, .9, .2, 1.0); this.tone('sine', [3951], .004, .6, .09, 1.02); },
+  phew(){ if(!this.ready('phew', 200)) return; this.tone('triangle', [500, 900, .4, 600, 1], .01, .22, .22, .06); },
+  start(){ if(!this.ready('start', 100)) return; [392, 493.9, 587.3].forEach((f, i) => this.tone('sine', [f], .005, .4, .22, i * .07)); }
+};
+
+/* ---------- trạng thái ---------- */
+const s = {x: 0, alt: 0, vy: 0, sq: 0, sqv: 0, tilt: 0, pile: 0, pilev: 0, bags: []};
+let mode = 'ready', T = 0, modeT = 0, paused = false, freeze = 0, shake = 0, camX = 0, camV = 0;
+let plots = [], falls = [], drops = [], bits = [], floats = [], flakes = [];
+let nextX = 0, plotN = 0, airT = 0, score = 0, combo = 0, homes = 0, best = +store.get('best') || 0, newBest = false, end = null, hint = 0, lumi = {x: 80, y: -20, vx: 0, vy: 0}, blink = 2, seed = 0;
+const weight = () => { let w = 0; for(const b of s.bags) w += KINDS[b.kind].w; return w; };
+const eqAlt = w => TUNE.LIFT_TOP - w * TUNE.WEIGHT_STEP;
+const newBag = kind => { const c = Math.floor(rnd() * 4); return {kind, c, pop: 1}; };
+function seeded(n){ let a = n >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+function reset(m){
+  rnd = seeded(seed || (Math.random() * 1e9));
+  s.bags = []; for(let i = 0; i < TUNE.START_GIFTS; i++) s.bags.push(newBag('small'));
+  s.x = 0; s.alt = eqAlt(weight()); s.vy = 0; s.sq = s.sqv = s.tilt = s.pile = s.pilev = 0;
+  plots = []; falls = []; drops = []; bits = []; floats = []; nextX = 560; plotN = 0; airT = 0; score = combo = homes = 0; newBest = false; end = null; shake = freeze = 0;
+  camX = -sleighSX; mode = m; modeT = 0; lumi = {x: 80, y: -20, vx: 0, vy: 0};
+  fillWorld();
+}
+
+/* ---------- dựng thế giới ---------- */
+const AHEAD = 1100;
+function fillWorld(){ while(nextX < s.x + Math.max(AHEAD, viewW - sleighSX + 260)) addPlot(); }
+function addHouse(x, tall){
+  const w = tall ? rr(170, 200) : rr(190, 235), eave = tall ? rr(128, 150) : rr(58, 84), rise = tall ? rr(48, 58) : rr(44, 56);
+  const p = {type: 'house', x: x + w / 2, w, eave, rise, tall, wall: pick(COL.wall), roof: pick(COL.roof), lit: 0, done: false, gulp: 0, seed: rnd()};
+  p.cx = p.x + (rnd() < .5 ? -1 : 1) * rr(.08, .2) * w; p.hw = 25; p.top = roofAt(p, p.cx) + 44; plots.push(p); return w;
+}
+function addPlot(){
+  const n = plotN++, w0 = weight();
+  if(n > 4 && n % 6 === 4){                                      // cây thông: càng về sau càng cao
+    const h = n < 9 ? rr(110, 150) : n < 15 ? rr(180, 230) : rr(230, 290); plots.push({type: 'pine', x: nextX + 45, w: 90, h, seed: rnd()}); nextX += 90 + rr(80, 120);
+  }else nextX += addHouse(nextX, n > 7 && n % 5 === 2) + rr(100, 155);
+  if(n >= 1 && w0 < 9 && (n % 5 !== 3 || w0 <= 3)){              // quà nhặt nằm giữa hai mái nhà
+    const kind = n > 8 && w0 <= 6 && rnd() < .25 ? 'big' : 'small', off = [0, 26, -24, 40, -10][n % 5], alt = clamp(eqAlt(clamp(w0, 2, 8)) + off, 205, 540);
+    drops.push({kind, c: Math.floor(rnd() * 4), x: nextX - 60, alt, vy: 0, stop: -1, ph: rnd() * 7});
+    if(n > 3 && n % 4 === 1 && w0 < 8) drops.push({kind: 'small', c: Math.floor(rnd() * 4), x: nextX + 50, alt: Math.max(205, alt - 50), vy: 0, stop: -1, ph: rnd() * 7});   // quà đôi: chìm mạnh
+  }
+}
+const roofAt = (p, x) => { const d = Math.abs(x - p.x) / (p.w / 2); return d > 1.06 ? 0 : p.eave + p.rise * Math.max(0, 1 - d) + 7; };
+const pineAt = (p, x) => { const d = Math.abs(x - p.x) / (p.w / 2); return d > .9 ? 0 : p.h * (1 - d); };
+function solidAt(x, withChimney){
+  let a = 0;
+  for(const p of plots){
+    if(Math.abs(x - p.x) > p.w) continue;
+    if(p.type === 'pine') a = Math.max(a, pineAt(p, x));
+    else{ a = Math.max(a, roofAt(p, x)); if(withChimney && Math.abs(x - p.cx) < p.hw + 4) a = Math.max(a, p.top); }
+  }
+  return a;
+}
+
+/* ---------- thả, nhặt, trúng ---------- */
+const launch = () => ({x: s.x - 6, alt: s.alt - 14, vx: TUNE.SPEED, vy: s.vy * .25 - 50});
+function stepGift(q, dt){                                        // trả về nơi quà chạm tới, dùng chung cho quà thật và vòng ngắm
+  const a0 = q.alt; q.vy -= TUNE.GIFT_GRAVITY * dt; q.x += q.vx * dt; q.alt += q.vy * dt;
+  for(const p of plots){
+    if(p.type !== 'house' || Math.abs(q.x - p.x) > p.w) continue;
+    if(a0 >= p.top && q.alt <= p.top && Math.abs(q.x - p.cx) <= p.hw + TUNE.CHIMNEY_ASSIST) return {p, in: true};
+  }
+  const a = solidAt(q.x, true); return q.alt <= a ? {p: null, in: false, a} : null;
+}
+function drop(){
+  const b = s.bags.pop(); if(!b) return;
+  const k = KINDS[b.kind], q = launch(); q.kind = b.kind; q.c = b.c; q.rot = 0; q.vr = rr(-5, -2); falls.push(q);
+  s.vy += TUNE.DROP_KICK * (.65 + .35 * k.w); s.sqv += 5.2; s.pilev += 5;
+  puff(s.x - 14, s.alt - 18, 5, COL.snow, 60); snd.drop(k.w); if(hint === 0) hint = 1;
+  if(!s.bags.length) say(s.x, s.alt + 70, 'EMPTY!', '#ff7a59', 1.2);
+}
+function grab(d){
+  const was = s.bags.length, k = KINDS[d.kind]; s.bags.push({kind: d.kind, c: d.c, pop: 0});
+  if(!was){ s.vy = Math.min(s.vy, 60); say(s.x + 30, s.alt + 60, 'PHEW!', '#ffe27a', 1.2); snd.phew(); }
+  s.vy -= TUNE.CATCH_KICK * (.65 + .35 * k.w); s.sqv -= 5.5; s.pilev -= 5; puff(s.x - 10, s.alt + 24, 6, COL.snow, 80); snd.catch(k.w); if(hint === 1) hint = 2;
+}
+function delivered(p, q){
+  if(p.done){ say(p.cx, p.top + 30, 'FULL!', COL.shade, 1); bits.push({t: 'box', kind: q.kind, c: q.c, x: p.cx, alt: p.top + 6, vx: rr(-90, 90), vy: 330, life: 2, max: 2, rot: 0, vr: 7}); p.gulp = .6; snd.miss(); return; }
+  combo++; homes++; p.done = true; p.gulp = 1; const m = Math.min(5, combo), v = KINDS[q.kind].pts * m; score += v;
+  say(p.cx, p.top + 34, '+' + v, '#ffe27a', 1.25 + m * .12); if(m > 1) say(p.cx + 8, p.top + 72, 'x' + m, '#35c2b0', 1 + m * .1);
+  for(let i = 0; i < 16 + m * 4; i++) bits.push({t: 'conf', c: pick(COL.gifts), x: p.cx + rr(-14, 14), alt: p.top + 4, vx: rr(-130, 130), vy: rr(190, 430), life: rr(.8, 1.5), max: 1.5, rot: rr(0, 6), vr: rr(-12, 12)});
+  freeze = .045; shake = Math.max(shake, 3 + m); snd.hit(combo);
+}
+function missed(q, a){
+  combo = 0; puff(q.x, a + 4, 9, COL.snow, 110); bits.push({t: 'flat', kind: q.kind, c: q.c, x: q.x, alt: a + 3, vx: 0, vy: 0, life: 2.4, max: 2.4, rot: 0, vr: 0, still: true});
+  say(q.x, a + 34, 'MISS', COL.shade, .95); snd.miss();
+}
+function puff(x, alt, n, c, v){ for(let i = 0; i < n; i++) bits.push({t: 'puff', c, x: x + rr(-8, 8), alt: alt + rr(-4, 4), vx: rr(-v, v), vy: rr(0, v), life: rr(.35, .7), max: .7, r: rr(3, 8), rot: 0, vr: 0}); }
+function say(x, alt, text, c, k){ floats.push({x, alt, text, c, k, t: 0}); }
+
+/* ---------- kết thúc một lượt ---------- */
+const LINES = {light: ['TOO LIGHT!', 'Lumi took you home early.'], roof: ['TOO HEAVY!', 'That was not the chimney.'], pine: ['TOO HEAVY!', 'The tree was there first.']};
+function die(why){
+  mode = 'dead'; modeT = 0; end = {why, title: LINES[why][0], line: LINES[why][1], ting: false}; combo = 0; if(hint >= 2) hint = 3;
+  if(score > best){ best = score; newBest = score > 0; store.set('best', best); }
+  if(why === 'light'){ snd.away(); return; }
+  freeze = .08; shake = 16; camV = TUNE.SPEED * .7; snd.crash(); puff(s.x + 20, s.alt - 14, 26, COL.snow, 240);
+  for(const b of s.bags) bits.push({t: 'box', kind: b.kind, c: b.c, x: s.x - 20 + rr(-14, 14), alt: s.alt + rr(10, 50), vx: rr(-60, 300), vy: rr(160, 520), life: 4, max: 4, rot: rr(0, 6), vr: rr(-10, 10)});
+  end.pip = {x: s.x + 12, alt: s.alt + 34, vx: 190, vy: 470, rot: 0, stuck: 0}; end.sl = {x: s.x, alt: s.alt + 10, vx: 95, vy: 210, rot: -s.tilt, vr: 5}; s.bags = [];
+}
+
+/* ---------- vòng cập nhật ---------- */
+function crashAt(){                                              // vùng va chạm nhỏ hơn hình vẽ
+  for(const [dx, dy] of [[-34, 15], [0, 18], [36, 15], [48, 4]]){
+    const x = s.x + dx, a = s.alt - dy; if(a > 260) continue;
+    for(const p of plots){
+      if(Math.abs(x - p.x) > p.w) continue;
+      if(p.type === 'pine'){ if(a < pineAt(p, x) - 8) return 'pine'; }
+      else if(a < roofAt(p, x) - 3 || (Math.abs(x - p.cx) < p.hw && a < p.top - 4)) return 'roof';
+    }
+    if(a < 6) return 'roof';
+  }
+  return '';
+}
+function update(dt){
+  T += dt; modeT += dt;
+  const w = weight(), flying = mode === 'fly', m = 1 + TUNE.HEAVY * w;
+  if(flying || mode === 'ready'){
+    s.x += TUNE.SPEED * (flying ? 1 : .0) * dt;
+    const a = w > 0 ? TUNE.SPRING * (eqAlt(w) - s.alt) / m - TUNE.DAMP * s.vy : TUNE.EMPTY_LIFT - .25 * s.vy;
+    s.vy += a * dt; s.alt += s.vy * dt;
+    if(flying){
+      fillWorld();
+      const c = crashAt(); if(c) die(c); else if(!w && s.alt > baseY + 70) die('light');
+      airT -= dt;
+      if(w <= 2 && airT <= 0){                                   // gần hết quà: thả dù tiếp tế ngay trước mặt
+        airT = 3.2; const t = 1.7, to = eqAlt(Math.max(1, w)) + (w ? 0 : 60); drops.push({kind: 'small', c: Math.floor(rnd() * 4), x: s.x + TUNE.SPEED * t, alt: Math.max(baseY + 60, to + 80), vy: -(Math.max(baseY + 60, to + 80) - to) / (t * .85), stop: to, ph: 0});
+      }
+      if(w > 0 && w <= 2) snd.low();
+    }
+  }else if(end){
+    if(end.why === 'light') end.k = Math.min(1, modeT / .95);
+    else{
+      for(const o of [end.pip, end.sl]){
+        if(o.stuck){ o.stuck += dt; continue; }
+        o.vy -= 950 * dt; o.x += o.vx * dt; o.alt += o.vy * dt; o.rot += (o === end.pip ? 9 : o.vr) * dt;
+        const a = solidAt(o.x, false) + (o === end.pip ? 0 : 14);
+        if(o.alt <= a && o.vy < 0){ o.alt = a; if(o === end.pip || Math.abs(o.vy) < 140){ o.stuck = .001; if(o !== end.pip) o.rot = .35; } else { o.vy *= -.35; o.vx *= .5; o.vr *= .4; } puff(o.x, a, 10, COL.snow, 130); }
+      }
+    }
+    if(end.why === 'light') s.x += TUNE.SPEED * dt * (1 - end.k); else { camV *= Math.exp(-2.2 * dt); }
+  }
+  camX = mode === 'dead' && end.why !== 'light' ? camX + camV * dt : s.x - sleighSX;
+
+  for(let i = falls.length - 1; i >= 0; i--){ const q = falls[i]; q.rot += q.vr * dt; const r = stepGift(q, dt); if(r){ falls.splice(i, 1); if(r.in) delivered(r.p, q); else missed(q, r.a); } }
+  for(let i = drops.length - 1; i >= 0; i--){
+    const d = drops[i]; d.ph += dt * 2.2; if(d.vy){ d.alt += d.vy * dt; if(d.alt <= d.stop){ d.alt = d.stop; d.vy = 0; } }
+    if(mode === 'fly' && Math.abs(d.x - s.x) < 50 && Math.abs(d.alt - s.alt - 6) < 48){ drops.splice(i, 1); grab(d); } else if(d.x < camX - 80) drops.splice(i, 1);
+  }
+  while(plots.length && plots[0].x < camX - 320) plots.shift();
+  for(const p of plots) if(p.type === 'house'){ p.gulp = Math.max(0, p.gulp - dt * 1.9); if(p.done) p.lit = Math.min(1, p.lit + dt * 2.6); }
+  for(let i = bits.length - 1; i >= 0; i--){
+    const b = bits[i]; b.life -= dt; if(b.life <= 0){ bits.splice(i, 1); continue; } if(b.still) continue;
+    b.vy -= (b.t === 'box' ? 900 : b.t === 'conf' ? 520 : 60) * dt; if(b.t !== 'box'){ b.vx *= Math.exp(-1.8 * dt); if(b.t === 'conf') b.vy = Math.max(b.vy, -95); }
+    b.x += b.vx * dt; b.alt += b.vy * dt; b.rot += b.vr * dt;
+    if(b.t === 'box'){ const a = solidAt(b.x, false) + 8; if(b.alt < a && b.vy < 0){ b.alt = a; b.vy *= -.42; b.vx *= .7; b.vr *= .6; } }
+  }
+  for(let i = floats.length - 1; i >= 0; i--) if((floats[i].t += dt) > 1.1) floats.splice(i, 1);
+
+  s.sqv += (-190 * s.sq - 13 * s.sqv) * dt; s.sq += s.sqv * dt;
+  s.pilev += (-160 * s.pile - 8 * s.pilev) * dt; s.pile += s.pilev * dt;
+  s.tilt = lerp(s.tilt, clamp(s.vy / 520, -.42, .5), 1 - Math.exp(-11 * dt));
+  for(const b of s.bags) b.pop = Math.min(1, b.pop + dt * 6);
+  const lite = clamp((10 - w) / 9, 0, 1), an = lerp(.05, 1.08, lite * lite * .85 + (w ? 0 : .15)), R = 82, tx = 46 + Math.cos(an) * R, ty = -6 - Math.sin(an) * R;
+  lumi.vx += ((tx - lumi.x) * 70 - lumi.vx * 9) * dt; lumi.vy += ((ty - lumi.y) * 70 - lumi.vy * 9) * dt; lumi.x += lumi.vx * dt; lumi.y += lumi.vy * dt;
+  blink -= dt; if(blink < -.12) blink = 1.5 + Math.random() * 3; shake = Math.max(0, shake - shake * 9 * dt - dt);
+  if(!flakes.length) for(let i = 0; i < 70; i++) flakes.push({x: Math.random(), y: Math.random(), z: .4 + Math.random() * .9, p: Math.random() * 7});
+  const wind = (mode === 'fly' ? TUNE.SPEED : mode === 'dead' ? 20 : 30);
+  for(const f of flakes){ f.y += 62 * f.z * dt / viewH; f.x -= (wind * f.z * .9 + Math.sin(T + f.p) * 16) * dt / viewW; if(f.y > 1.02) f.y = -.02; if(f.x < -.02) f.x += 1.04; }
+}
+
+/* ---------- vẽ ---------- */
+function rrect(x, y, w, h, r){ g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+function dot(x, y, r, c){ g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+function text(t, x, y, size, c, align, a){ g.font = `800 ${size}px ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold","Trebuchet MS",system-ui,sans-serif`; g.textAlign = align || 'center'; g.textBaseline = 'middle'; g.globalAlpha = a == null ? 1 : a; g.lineJoin = 'round'; g.strokeStyle = '#141236'; g.lineWidth = size * .24; g.strokeText(t, x, y); g.fillStyle = c; g.fillText(t, x, y); g.globalAlpha = 1; }
+function box(kind, c, x, y, rot, k){                             // tâm hộp ở (x, y)
+  const z = KINDS[kind].size * (k || 1), h = z * (kind === 'big' ? .95 : .9); g.save(); g.translate(x, y); if(rot) g.rotate(rot);
+  g.fillStyle = COL.gifts[c]; rrect(-z / 2, -h / 2, z, h, 3); g.fill(); g.fillStyle = 'rgba(20,18,54,.16)'; g.fillRect(-z / 2 + 1, h * .16, z - 2, h * .3);
+  g.fillStyle = COL.ribbon[c]; g.fillRect(-z * .1, -h / 2, z * .2, h); g.fillRect(-z / 2, -h * .12, z, h * .2);
+  g.strokeStyle = COL.ribbon[c]; g.lineWidth = 2.2; g.beginPath(); g.ellipse(-z * .17, -h / 2 - 2, z * .16, z * .11, .4, 0, 7); g.ellipse(z * .17, -h / 2 - 2, z * .16, z * .11, -.4, 0, 7); g.stroke(); g.restore();
+}
+function hills(k, base, amp, c, trees){
+  const off = camX * k, x0 = camX; g.fillStyle = c; g.beginPath(); g.moveTo(x0 - 10, 400);
+  const f = u => -(base + Math.sin(u * .0042) * amp + Math.sin(u * .0101 + 2) * amp * .45);
+  for(let x = -10; x <= viewW + 30; x += 26) g.lineTo(x0 + x, f(x + off)); g.lineTo(x0 + viewW + 30, 400); g.closePath(); g.fill();
+  if(!trees) return;
+  for(let i = Math.floor((off - 40) / 64); i * 64 < off + viewW + 40; i++){ const h = Math.abs(Math.sin(i * 12.9898) * 43758.5) % 1; if(h < .35) continue; const u = i * 64 + h * 30, x = x0 + u - off, y = f(u) + 6, z = 20 + h * 26; g.beginPath(); g.moveTo(x, y - z); g.lineTo(x + z * .32, y); g.lineTo(x - z * .32, y); g.fill(); }
+}
+function drawHouse(p){
+  const l = p.x - p.w / 2, ov = 13, e = -p.eave, top = -(p.eave + p.rise);
+  // ống khói
+  const gp = p.gulp, sw = 1 + Math.sin(gp * 9) * gp * .34, sh = 1 - Math.sin(gp * 9) * gp * .2, ch = p.top - (roofAt(p, p.cx) - 30), hw = p.hw;
+  g.save(); g.translate(p.cx, -p.top + ch); g.scale(sw, sh);
+  g.fillStyle = '#a4535f'; g.fillRect(-hw + 2, -ch, hw * 2 - 4, ch + 14); g.fillStyle = '#8a4153'; for(let i = 0; i < 4; i++) g.fillRect(-hw + 6 + (i % 2) * 18, -ch + 18 + i * 12, 17, 5);
+  g.fillStyle = '#c06a6c'; rrect(-hw - 5, -ch, hw * 2 + 10, 14, 4); g.fill(); g.fillStyle = p.done ? '#ffcf6b' : COL.ink; g.beginPath(); g.ellipse(0, -ch + 1, hw - 2, 5, 0, 0, 7); g.fill();
+  g.strokeStyle = COL.snow; g.lineWidth = 6; g.lineCap = 'round'; g.beginPath(); g.moveTo(-hw - 3, -ch + 1); g.lineTo(-hw + 3, -ch); g.moveTo(hw - 3, -ch); g.lineTo(hw + 3, -ch + 1); g.stroke(); g.restore();
+  // thân và mái
+  g.fillStyle = p.wall; g.fillRect(l, e, p.w, p.eave + 4); g.fillStyle = 'rgba(20,18,54,.22)'; g.fillRect(l, e, p.w, 12);
+  g.fillStyle = p.roof; g.beginPath(); g.moveTo(l - ov, e + 6); g.lineTo(p.x, top); g.lineTo(l + p.w + ov, e + 6); g.closePath(); g.fill();
+  g.strokeStyle = COL.shade; g.lineWidth = 15; g.lineCap = g.lineJoin = 'round'; g.beginPath(); g.moveTo(l - ov + 2, e + 5); g.lineTo(p.x, top + 1); g.lineTo(l + p.w + ov - 2, e + 5); g.stroke();
+  g.strokeStyle = COL.snow; g.lineWidth = 11; g.beginPath(); g.moveTo(l - ov + 2, e + 2); g.lineTo(p.x, top - 2); g.lineTo(l + p.w + ov - 2, e + 2); g.stroke();
+  // cửa sổ
+  const rows = p.tall ? 2 : 1, cols = p.tall ? 3 : 4, wz = p.tall ? 24 : 26;
+  for(let r = 0; r < rows; r++) for(let i = 0; i < cols; i++){
+    const door = r === rows - 1 && i === Math.floor(p.seed * cols), x = l + p.w * (i + 1) / (cols + 1), y = p.tall ? e + 40 + r * 52 : e * .5 + 6, on = clamp(p.lit * (cols + 1.5) - i, 0, 1);
+    if(door){ g.fillStyle = '#6a3f58'; rrect(x - 13, -40, 26, 46, 6); g.fill(); dot(x + 6, -16, 2, '#ffcf6b'); continue; }
+    g.fillStyle = COL.ink; rrect(x - wz / 2, y - wz / 2, wz, wz, 4); g.fill();
+    if(on > 0){ g.globalAlpha = on; g.fillStyle = '#ffcf6b'; rrect(x - wz / 2, y - wz / 2, wz, wz, 4); g.fill(); g.globalAlpha = 1; glow(GLOW.warm, x, y, 34, .5 * on); }
+    g.strokeStyle = p.wall; g.lineWidth = 2.5; g.beginPath(); g.moveTo(x, y - wz / 2); g.lineTo(x, y + wz / 2); g.moveTo(x - wz / 2, y); g.lineTo(x + wz / 2, y); g.stroke();
+  }
+  if(p.lit > .3) for(let i = 0; i <= 8; i++){ const u = i / 8, x = l + u * p.w, y = e + 14 + Math.sin(u * Math.PI * 4) ** 2 * 6; dot(x, y, 3.4, COL.gifts[(i + Math.floor(T * 3)) % 4]); }
+}
+function drawPine(p){
+  g.fillStyle = '#4b3358'; g.fillRect(p.x - 6, -22, 12, 28);
+  for(let i = 0; i < 3; i++){ const y0 = -16 - p.h * .27 * i, wz = (p.w * .5) * (1 - i * .24), y1 = i === 2 ? -p.h : y0 - p.h * .42;
+    g.fillStyle = ['#1f5a63', '#256b70', '#2c7c7c'][i]; g.beginPath(); g.moveTo(p.x, y1); g.quadraticCurveTo(p.x + wz * .35, (y0 + y1) / 2, p.x + wz, y0); g.quadraticCurveTo(p.x, y0 + 12, p.x - wz, y0); g.quadraticCurveTo(p.x - wz * .35, (y0 + y1) / 2, p.x, y1); g.fill();
+    g.strokeStyle = COL.snow; g.lineWidth = 5; g.lineCap = 'round'; g.beginPath(); g.moveTo(p.x - wz * .82, y0 - 3); g.quadraticCurveTo(p.x - wz * .3, y0 - 6 - (y0 - y1) * .3, p.x - wz * .1, y0 - (y0 - y1) * .62); g.stroke(); }
+}
+function drawChute(d){
+  const y = -d.alt + Math.sin(d.ph) * 5, sw = Math.sin(d.ph * .7) * .09, z = KINDS[d.kind].size; glow(GLOW.star, d.x, y, 52, .5);
+  g.save(); g.translate(d.x, y); g.rotate(sw); g.strokeStyle = COL.shade; g.lineWidth = 1.6; g.beginPath(); for(const k of [-25, -9, 9, 25]){ g.moveTo(0, -z / 2); g.lineTo(k, -48); } g.stroke();
+  for(let i = 0; i < 4; i++){ g.fillStyle = i % 2 ? '#fff3d6' : COL.gifts[d.c]; g.beginPath(); g.moveTo(-27 + i * 13.5, -46); g.quadraticCurveTo(-16 + i * 10, -76, 0, -76); g.quadraticCurveTo(-5 + i * 10, -72, -13.5 + i * 13.5, -46); g.fill(); }
+  box(d.kind, d.c, 0, 0, 0, 1.12); g.restore();
+}
+function starPath(r){ g.beginPath(); for(let i = 0; i < 10; i++){ const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r * .56 : r; g[i ? 'lineTo' : 'moveTo'](Math.cos(a) * q, Math.sin(a) * q); } g.closePath(); }
+function drawLumi(x, y, w){
+  const beat = 1 + Math.sin(T * 5) * .04; glow(GLOW.star, x, y, 74 * beat, .8); g.save(); g.translate(x, y); g.rotate(Math.sin(T * 2.4) * .1); g.scale(beat, beat);
+  g.lineJoin = 'round'; g.strokeStyle = g.fillStyle = '#ffe27a'; g.lineWidth = 9; starPath(15); g.stroke(); g.fill();
+  g.fillStyle = '#5a3a2a'; const shut = blink < 0;
+  if(w >= 8){ g.strokeStyle = '#5a3a2a'; g.lineWidth = 2; g.lineCap = 'round'; g.beginPath(); g.moveTo(-7, -3); g.lineTo(-3, -1); g.lineTo(-7, 1); g.moveTo(7, -3); g.lineTo(3, -1); g.lineTo(7, 1); g.moveTo(-3, 6); g.lineTo(3, 6); g.stroke(); const k = (T * 1.6) % 1; g.globalAlpha = 1 - k; dot(-15, -12 - k * 10, 2.6, '#9fe4ff'); g.globalAlpha = 1; }
+  else{ for(const e of [-5, 5]){ g.beginPath(); g.ellipse(e, -1, 2, shut ? .5 : 2.7, 0, 0, 7); g.fill(); } g.beginPath(); if(w <= 3){ g.arc(0, 4, 4, 0, Math.PI); g.fill(); } else{ g.strokeStyle = '#5a3a2a'; g.lineWidth = 1.8; g.arc(0, 3, 3, .2, Math.PI - .2); g.stroke(); } }
+  g.fillStyle = 'rgba(255,122,89,.5)'; for(const e of [-9.5, 9.5]){ g.beginPath(); g.arc(e, 3.5, 2.2, 0, 7); g.fill(); } g.restore();
+}
+function drawPip(w){                                             // gốc toạ độ ở cổ
+  g.strokeStyle = '#35c2b0'; g.lineCap = g.lineJoin = 'round'; g.lineWidth = 7; g.beginPath(); g.moveTo(-2, 0); for(let i = 1; i < 9; i++) g.lineTo(-2 - i * 7.5, Math.sin(T * 11 - i * .8) * i * .85 + s.vy * .012 * i - i * .6); g.stroke();
+  g.fillStyle = '#4a6bd0'; g.beginPath(); g.moveTo(-11, 18); g.quadraticCurveTo(-11, -1, 0, -2); g.quadraticCurveTo(11, -1, 11, 18); g.fill();
+  dot(0, -12, 12.5, '#ffd9b8'); g.fillStyle = '#e8504f'; g.beginPath(); g.arc(0, -14, 13, Math.PI * 1.02, Math.PI * 1.98); g.quadraticCurveTo(0, -20, -13, -14); g.fill(); g.strokeStyle = '#ffe2b8'; g.lineWidth = 5; g.beginPath(); g.moveTo(-12, -15.5); g.quadraticCurveTo(0, -20.5, 12, -15.5); g.stroke(); dot(-3, -28, 4.6, '#ffe2b8');
+  g.strokeStyle = '#35c2b0'; g.lineWidth = 6.5; g.beginPath(); g.moveTo(-8, 0); g.quadraticCurveTo(0, 4, 8, 0); g.stroke();
+  const wide = w <= 1 || w >= 9; for(const e of [2, 8]){ if(wide) dot(e, -10, 3.4, '#fff'); g.fillStyle = COL.ink; g.beginPath(); g.ellipse(e + .6, -10, 1.7, blink < 0 && !wide ? .4 : 2.2, 0, 0, 7); g.fill(); } dot(11.5, -7.5, 2.6, '#ffb08f');
+}
+function drawHull(){
+  g.strokeStyle = '#ffcf6b'; g.lineWidth = 5; g.lineCap = g.lineJoin = 'round'; g.beginPath(); g.moveTo(-46, 21); g.lineTo(38, 21); g.quadraticCurveTo(62, 20, 58, 1); g.stroke(); g.lineWidth = 3.6; g.beginPath(); g.moveTo(-26, 8); g.lineTo(-29, 20); g.moveTo(20, 8); g.lineTo(24, 20); g.stroke();
+  g.fillStyle = '#e8504f'; g.beginPath(); g.moveTo(-52, -20); g.quadraticCurveTo(-44, -10, -36, -8); g.lineTo(18, -8); g.quadraticCurveTo(38, -10, 48, -22); g.quadraticCurveTo(54, 10, 26, 12); g.lineTo(-30, 12); g.quadraticCurveTo(-50, 10, -52, -20); g.fill();
+  g.fillStyle = 'rgba(20,18,54,.18)'; g.beginPath(); g.moveTo(-46, 0); g.quadraticCurveTo(0, 8, 48, -4); g.quadraticCurveTo(44, 12, 26, 12); g.lineTo(-30, 12); g.quadraticCurveTo(-42, 11, -46, 0); g.fill();
+  g.strokeStyle = '#ffe2b8'; g.lineWidth = 4.5; g.beginPath(); g.moveTo(-53, -21); g.quadraticCurveTo(-44, -10, -36, -8); g.lineTo(18, -8); g.quadraticCurveTo(38, -10, 49, -23); g.stroke();
+}
+function drawSleigh(){
+  const w = weight(), bob = Math.sin(T * 3.1) * 2.4; g.save(); g.translate(s.x, -s.alt + bob); if(end && end.why === 'light'){ g.translate(end.k * viewW * .1, 0); }
+  // dây kéo và ngôi sao không xoay theo thân xe
+  const ca = Math.cos(-s.tilt), sa = Math.sin(-s.tilt), fx = 46 * ca + 10 * sa, fy = 46 * sa - 10 * ca, lx = lumi.x, ly = lumi.y + Math.sin(T * 3.1 + 1) * 2;
+  g.strokeStyle = '#ffe2b8'; g.lineWidth = 2.6; for(const o of [-5, 5]){ g.beginPath(); g.moveTo(fx, fy + o * .5); g.quadraticCurveTo((fx + lx) / 2 + o, (fy + ly) / 2 + 9 + o, lx - 6, ly + 6); g.stroke(); }
+  drawLumi(lx, ly, w);
+  g.rotate(-s.tilt); g.translate(0, 20); g.scale(1 - s.sq * .8, 1 + s.sq); g.translate(0, -20);
+  // đống quà: xếp 3 cột, hộp trên cùng rơi trước
+  const col = [0, 0, 0]; for(const b of s.bags){ const i = col.indexOf(Math.min(...col)), z = KINDS[b.kind].size, y = -14 - col[i] - z * .45, row = col[i] / 17; box(b.kind, b.c, -37 + i * 18.5 - row * s.pile * 26 - row * s.tilt * 3, y - (1 - b.pop) * 26 - row * Math.abs(s.pile) * 5, s.pile * row * .5, .6 + .4 * b.pop); col[i] += z * .92; }
+  g.save(); g.translate(22, -17 - s.sq * 20); g.rotate(s.tilt * .5); drawPip(w); g.restore(); drawHull(); g.restore();
+}
+function drawEnd(){
+  if(end.why === 'light') return;
+  const a = end.sl, p = end.pip; g.save(); g.translate(a.x, -a.alt); g.rotate(a.rot); drawHull(); g.restore();
+  if(!p.stuck){ g.save(); g.translate(p.x, -p.alt); g.rotate(p.rot); drawPip(1); g.restore(); glow(GLOW.star, p.x + 50, -p.alt - 60, 40, .5); }
+  else{                                                          // cắm đầu xuống tuyết, hai chân ngọ nguậy
+    const k = Math.exp(-p.stuck * .5), q = Math.sin(p.stuck * 15) * .4 * k; g.save(); g.translate(p.x, -p.alt); g.lineCap = 'round';
+    for(const e of [-1, 1]){ g.save(); g.translate(e * 5, -10); g.rotate(e * .28 + q * e); g.strokeStyle = '#35448f'; g.lineWidth = 8; g.beginPath(); g.moveTo(0, 4); g.lineTo(0, -16); g.stroke(); g.strokeStyle = '#7a4a3a'; g.lineWidth = 9; g.beginPath(); g.moveTo(0, -20); g.lineTo(7, -21); g.stroke(); g.restore(); }
+    g.fillStyle = '#4a6bd0'; g.beginPath(); g.arc(0, -3, 12, Math.PI, 0); g.fill(); g.fillStyle = COL.snow; g.beginPath(); g.ellipse(0, 1, 24, 8, 0, 0, 7); g.fill(); g.restore();
+    const y = -p.alt - 80 - Math.sin(T * 4) * 4; drawLumi(p.x + Math.sin(T * 2) * 14, y, 5);
+  }
+}
+function drawAim(){
+  if(!TUNE.AIM_HELP || !s.bags.length || mode !== 'fly') return;
+  const q = launch(), pts = []; let r = null; for(let i = 0; i < 90 && !r; i++){ r = stepGift(q, 1 / 60); if(i % 5 === 4) pts.push(q.x, -q.alt); } if(!r) return;
+  const good = r.in && !r.p.done, f = TUNE.AIM_HELP > 1 ? 1 : .45, y = -(r.in ? r.p.top : r.a), x = r.in ? r.p.cx : q.x;
+  for(let i = 0; i < pts.length; i += 2){ g.globalAlpha = f * (good ? .85 : .38); dot(pts[i], pts[i + 1], 2.6, good ? '#ffe27a' : COL.snow); }
+  g.globalAlpha = f * (good ? 1 : .5); g.strokeStyle = good ? '#ffe27a' : COL.snow; g.lineWidth = good ? 5 : 3; g.beginPath(); g.ellipse(x, y, good ? 38 + Math.sin(T * 16) * 3 : 17, good ? 12 : 6, 0, 0, 7); g.stroke(); g.globalAlpha = 1; if(good) glow(GLOW.star, x, y, 70, .7 * f);
+}
+function drawBit(b){
+  const a = clamp(b.life / b.max * 1.6, 0, 1), x = b.x, y = -b.alt; g.globalAlpha = a;
+  if(b.t === 'puff') dot(x, y, b.r * (1.5 - .5 * a), b.c);
+  else if(b.t === 'conf'){ g.save(); g.translate(x, y); g.rotate(b.rot); g.scale(1, Math.cos(b.rot * 1.7)); g.fillStyle = b.c; g.fillRect(-4, -3, 8, 6); g.restore(); }
+  else if(b.t === 'flat'){ g.save(); g.translate(x, y); g.scale(1.5, .38); box(b.kind, b.c, 0, 0, 0, 1); g.restore(); }
+  else box(b.kind, b.c, x, y, b.rot, 1);
+  g.globalAlpha = 1;
+}
+function render(){
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.drawImage(sky, 0, 0);
+  const sh = calm.matches ? 0 : shake, ox = (Math.random() - .5) * sh, oy = (Math.random() - .5) * sh, lift = clamp((s.alt - 330) * .06, -14, 16);
+  g.setTransform(K, 0, 0, K, (ox - camX) * K, (baseY + lift + oy) * K);
+  hills(.12, 175, 46, '#38317a'); hills(.3, 92, 30, '#2a2560', true);
+  for(const p of plots) if(p.lit) glow(GLOW.warm, p.x, -p.eave * .8, p.w * .95, .6 * p.lit);
+  g.fillStyle = COL.shade; g.fillRect(camX - 30, -5, viewW + 60, viewH); g.fillStyle = COL.snow; g.fillRect(camX - 30, 3, viewW + 60, viewH);
+  for(let i = Math.floor(camX / 150) - 1; i * 150 < camX + viewW + 60; i++){ g.fillStyle = COL.shade; g.globalAlpha = .55; g.beginPath(); g.ellipse(i * 150 + 40, 22, 44, 6, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(i * 150 + 100, 70, 60, 8, 0, 0, 7); g.fill(); g.globalAlpha = 1; }
+  for(const p of plots) if(p.x - p.w < camX + viewW){ if(p.type === 'pine') drawPine(p); else drawHouse(p); }
+  drawAim(); for(const d of drops) drawChute(d);
+  for(const b of bits) drawBit(b);
+  for(const q of falls) box(q.kind, q.c, q.x, -q.alt, q.rot, 1.15);
+  if(mode === 'dead' && end.why !== 'light') drawEnd(); else if(!(end && end.k >= 1)) drawSleigh();
+  for(const f of floats){ const k = f.t / 1.1, z = f.t < .12 ? f.t / .12 * 1.25 : 1.25 - Math.min(.25, (f.t - .12) * 1.6); text(f.text, f.x, -f.alt - k * 34, 25 * f.k * z, f.c, 'center', 1 - Math.max(0, k - .65) / .35); }
+  hud();
+}
+function hud(){
+  g.setTransform(K, 0, 0, K, 0, 0); const w = weight(), top = safe.t + 30 / Math.max(S, .55), left = safe.l + 18, u = clamp(1 / S, 1, 1.75);
+  g.fillStyle = '#fff'; for(const f of flakes){ g.globalAlpha = .3 + f.z * .35; g.beginPath(); g.arc(f.x * viewW, f.y * viewH, 1.6 * f.z + .5, 0, 7); g.fill(); } g.globalAlpha = 1;
+  if(mode === 'ready'){
+    const cx = viewW / 2, y = viewH * .2, z = Math.min(76, viewW / 7.6); text('LIGHT SLEIGH', cx, y, z, '#ffe27a'); text('Fewer gifts = fly higher', cx, y + z * 1.02, z * .36, COL.snow);
+    text('Tap, click or Space to start', cx, viewH * .9 - safe.b, z * .36, COL.snow, 'center', .65 + Math.sin(T * 4) * .35); return;
+  }
+  text(String(score), left, top, 34 * u, COL.snow, 'left'); if(combo > 1) text('x' + Math.min(5, combo), left, top + 33 * u, 24 * u, '#35c2b0', 'left');
+  // thanh trọng lượng: đúng bằng số quà trên xe
+  const n = 10, pz = 13 * u, x0 = clamp(viewW / 2 - n * pz / 2, left + 118 * u, viewW), y0 = viewW < 700 ? top + 62 * u : top - pz / 2, bx = viewW < 700 ? viewW / 2 - n * pz / 2 : x0;
+  for(let i = 0; i < n; i++){ g.fillStyle = i < w ? (w <= 2 || w >= 9 ? '#ff7a59' : '#ffcf6b') : 'rgba(238,240,255,.16)'; rrect(bx + i * pz, y0, pz - 3, pz + 3, 3); g.fill(); }
+  text('LIGHT', bx - 8 * u, y0 + pz * .62, 11 * u, w <= 2 ? '#ff7a59' : COL.shade, 'right'); text('HEAVY', bx + n * pz + 6 * u, y0 + pz * .62, 11 * u, w >= 9 ? '#ff7a59' : COL.shade, 'left');
+  if(mode === 'fly'){
+    const msg = hint === 0 ? 'Ring turns gold? Tap to drop!' : hint === 1 ? 'Lighter = higher' : hint === 2 && modeT < 16 ? 'Heavier = lower' : ''; if(msg) text(msg, viewW / 2, viewH * .2 + (viewW < 700 ? 40 : 0), 25 * Math.min(u, 1.3), '#ffe27a');
+    if(w > 0 && w <= 2) text('ALMOST EMPTY!', sleighSX, baseY - s.alt + 62, 17 * Math.min(u, 1.3), '#ff7a59', 'center', .6 + Math.sin(T * 12) * .4);
+  }
+  if(mode === 'dead'){
+    if(end.why === 'light' && modeT > 1){ if(!end.ting) end.ting = true; const k = clamp((modeT - 1) / .5, 0, 1), r = Math.sin(k * Math.PI) * 60, x = sleighSX + viewW * .1, y = safe.t + 60; if(r > 1){ glow(GLOW.star, x, y, r * 1.6, 1); g.fillStyle = '#fff'; g.beginPath(); for(let i = 0; i < 8; i++){ const a = i * Math.PI / 4, q = i % 2 ? r * .1 : r; g[i ? 'lineTo' : 'moveTo'](x + Math.cos(a) * q, y + Math.sin(a) * q); } g.closePath(); g.fill(); } }
+    const a = clamp((modeT - .35) * 4, 0, 1), cx = viewW / 2, y = viewH * (end.why === 'light' ? .34 : .2), z = Math.min(66, viewW / 7.5) * (1 + (1 - a) * .3); if(a <= 0) return;
+    g.fillStyle = `rgba(20,18,54,${.26 * a})`; g.fillRect(0, 0, viewW, viewH); text(end.title, cx, y, z, '#ff7a59', 'center', a); text(end.line, cx, y + z * .95, z * .38, COL.snow, 'center', a);
+    text(`${score} points   ${homes} homes lit`, cx, y + z * 1.75, z * .4, '#ffcf6b', 'center', a); text(newBest ? 'New best!' : `Best ${best}`, cx, y + z * 2.35, z * .32, newBest ? '#35c2b0' : COL.shade, 'center', a);
+    text('Tap to fly again', cx, y + z * 3.3, z * .42, COL.snow, 'center', a * (.65 + Math.sin(T * 5) * .35));
+  }
+  if(paused){ g.fillStyle = 'rgba(20,18,54,.6)'; g.fillRect(0, 0, viewW, viewH); text('PAUSED', viewW / 2, viewH * .42, 54, COL.snow); text('Tap to continue', viewW / 2, viewH * .42 + 54, 24, COL.shade); }
+}
+
+/* ---------- vòng lặp: bước vật lý cố định 1/120 giây ---------- */
+let last = 0, acc = 0, slow = 0; const STEP = 1 / 120;
+function frame(now){
+  requestAnimationFrame(frame); const raw = (now - last) / 1000 || 0; last = now; const dt = clamp(raw, 0, .05);
+  if(!paused && $('panel').hidden){
+    if(freeze > 0) freeze -= dt; else{ acc += dt; while(acc >= STEP){ update(STEP); acc -= STEP; if(freeze > 0){ acc = 0; break; } } }
+    slow = raw > .024 && raw < .2 ? slow + 1 : Math.max(0, slow - .5); if(slow > 70 && res > .55){ res *= .8; slow = 0; resize(); }   // máy yếu: giảm độ phân giải
+  }
+  render();
+}
+
+/* ---------- điều khiển: chỉ một hành động ---------- */
+function act(){
+  snd.unlock();
+  if(paused){ paused = false; return; }
+  if(mode === 'ready'){ mode = 'fly'; modeT = 0; snd.start(); }
+  else if(mode === 'fly') drop();
+  else if(modeT > .5){ reset('fly'); snd.start(); }
+}
+cv.addEventListener('pointerdown', e => { if(e.pointerType === 'mouse' && e.button !== 0) return; e.preventDefault(); window.focus(); act(); });
+cv.addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('keydown', e => {
+  if(!$('panel').hidden){ if(e.code === 'Escape') openPanel(false); return; }
+  if(e.code === 'Space'){ e.preventDefault(); if(!e.repeat) act(); } else if(e.code === 'KeyM' && !e.repeat) $('snd').click();
+});
+document.addEventListener('visibilitychange', () => { if(document.hidden){ if(mode === 'fly') paused = true; if(snd.ac) snd.ac.suspend().catch(() => {}); } else if(snd.on && snd.ac) snd.ac.resume().catch(() => {}); });
+addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 200));
+$('snd').setAttribute('aria-pressed', snd.on);
+$('snd').onclick = e => { snd.on = !snd.on; store.set('sound', snd.on ? '1' : '0'); $('snd').setAttribute('aria-pressed', snd.on); if(snd.on) snd.unlock(); else if(snd.ac) snd.ac.suspend().catch(() => {}); $('snd').blur(); };
+
+/* ---------- bảng chỉnh: CHỈ có trong bản bay thử, sẽ gỡ ở bản cuối ---------- */
+const SLIDERS = [['SPEED', 'Tốc độ bay', 150, 340, 5], ['WEIGHT_STEP', 'Mỗi quà làm lệch cao bao nhiêu', 28, 56, 1], ['SPRING', 'Phản ứng nhanh', 8, 50, 1], ['DAMP', 'Hãm nhún (nhỏ = nhún nhiều)', 1, 8, .1], ['DROP_KICK', 'Cú giật khi thả', 0, 340, 10], ['CATCH_KICK', 'Cú chìm khi nhặt', 0, 260, 5], ['GIFT_GRAVITY', 'Quà rơi nhanh', 500, 1600, 50], ['AIM_HELP', 'Hỗ trợ ngắm (0 tắt, 1 mờ, 2 rõ)', 0, 2, 1]], DEFAULTS = {...TUNE};
+function openPanel(on){ $('panel').hidden = !on; if(on) drawPanel(); else{ $('tune').blur(); last = performance.now(); } }
+function drawPanel(){
+  $('box').innerHTML = '<h2>Chỉnh cảm giác bay</h2><p>Game đang dừng. Kéo thử, bấm Bay tiếp, thấy ưng thì chép thông số gửi lại.</p>' + SLIDERS.map(([k, n, a, b, st]) => `<label class="row"><span>${n}</span><output id="o_${k}">${TUNE[k]}</output><input type="range" data-k="${k}" min="${a}" max="${b}" step="${st}" value="${TUNE[k]}"></label>`).join('') + '<div class="acts"><button type="button" id="def">Mặc định</button><button type="button" id="cp">Chép thông số</button><button type="button" id="go">Bay tiếp</button></div>';
+  $('box').querySelectorAll('input').forEach(i => i.oninput = () => { TUNE[i.dataset.k] = +i.value; $('o_' + i.dataset.k).value = i.value; });
+  $('def').onclick = () => { Object.assign(TUNE, DEFAULTS); drawPanel(); }; $('go').onclick = () => openPanel(false);
+  $('cp').onclick = async () => { const t = SLIDERS.map(([k]) => `${k}: ${TUNE[k]}`).join(', '); try{ await navigator.clipboard.writeText(t); $('cp').textContent = 'Đã chép'; }catch(e){ prompt('Chép dòng này:', t); } };
+}
+$('tune').onclick = () => openPanel(true);
+
+resize(); reset('ready'); requestAnimationFrame(t => { last = t; frame(t); });
+</script>
+</body>
+</html>
