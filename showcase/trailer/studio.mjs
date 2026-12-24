@@ -52,7 +52,7 @@ const PRELUDE = () => {
   window.__uv = (x, y, z) => { const m = window.__VP, w = m[3] * x + m[7] * y + m[11] * z + m[15]; return [(m[0] * x + m[4] * y + m[8] * z + m[12]) / w * .5 + .5, (m[1] * x + m[5] * y + m[9] * z + m[13]) / w * .5 + .5]; };
 };
 
-export async function openStudio({ width = W, height = H, onFrame } = {}) {
+export async function openStudio({ width = W, height = H, dpr = 1, onFrame } = {}) {
   const html = patchedGame();
   const srv = http.createServer((q, r) => {
     const u = q.url.split('?')[0];
@@ -66,7 +66,7 @@ export async function openStudio({ width = W, height = H, onFrame } = {}) {
   const base = `http://127.0.0.1:${srv.address().port}`;
   const { chromium } = createRequire(execSync('npm root -g').toString().trim() + '/x.js')('playwright');
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
+  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: dpr });
   page.on('pageerror', e => console.error('  page error:', e.message)); page.on('console', m => { if (m.type() === 'error' && !/404/.test(m.text())) console.error('  console:', m.text().slice(0, 300)); });
   const close = async () => { await browser.close(); srv.close(); };
   return { page, base, close };

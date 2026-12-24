@@ -12,6 +12,7 @@ A music-only YouTube trailer (English on screen, no voice), 71 seconds, 1920x108
 | `studio.mjs` | serves the game with a free 3D camera and a virtual clock added in memory. `index.html` is never changed |
 | `capture.mjs` | records the shots, four browsers side by side |
 | `titles.mjs`, `thumb.mjs`, `render.mjs` | animated captions, thumbnail, final join |
+| `itch.mjs` | the itch.io cover and five screenshots, saved to `../itch/` (about 20 seconds) |
 | `music.py` | the original score, synthesised from scratch (needs `numpy`) |
 | `fonts/` | Fredoka, used for captions and the game's text while filming (SIL Open Font License) |
 
