@@ -5,7 +5,7 @@ A music-only YouTube trailer (English on screen, no voice), 71 seconds, 1920x108
 | File | What it is |
 |---|---|
 | `light-sleigh-trailer.mp4` | the finished video (not in git, see below) |
-| `thumbnail.jpg` / `thumbnail.png` | the YouTube thumbnail (1280x720 / 1920x1080), also the first frame of the video |
+| `thumbnail.jpg` / `thumbnail.png` | the YouTube thumbnail (1280x720 / 1920x1080), the same picture opens the video |
 | `storyboard.md` | what each shot shows |
 | `shots.mjs` | the timeline: order, length in beats, transitions, captions |
 | `acts.mjs` | what happens in each shot (sleigh, geese, storm, camera), plus the thumbnail lettering |
