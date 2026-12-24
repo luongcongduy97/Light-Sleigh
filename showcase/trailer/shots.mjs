@@ -11,15 +11,15 @@ export const SEGMENTS = [
   { id: 'A05', beats: 8, cap: 'Just *never* run empty.', y: 930, capAt: .2 },
   { id: 'B06', beats: 8, tin: 'fadewhite', x: 14, cap: '*Light up* every home', y: 930 },
   { id: 'B07', beats: 8, cap: 'Chain your hits up to *x5*', y: 215, cx: 1180 },
-  { id: 'B08', beats: 8, cap: 'Leap over *grumpy geese*', y: 930 },
+  { id: 'B08', beats: 8, cap: 'Leap over *grumpy geese*', y: 650, cx: 1330 },
   { id: 'B09', beats: 8, cap: 'Stay heavy. *Beat the storm.*', y: 930 },
   { id: 'M10', beats: 3, cap: 'Crash. *Laugh.* Fly again.', y: 930, capBeats: 12 },
   { id: 'M11', beats: 3 },
   { id: 'M12', beats: 3 },
   { id: 'M13', beats: 3 },
-  { id: 'C14', beats: 8, tin: 'fadeblack', x: 36, cap: 'Three nights. *One fading star.*', y: 930 },
+  { id: 'C14', beats: 8, tin: 'fadeblack', x: 36, cap: 'Three nights. *One fading star.*', y: 985 },
   { id: 'C15', beats: 8, tin: 'fade', x: 30, cap: 'And one gift you *won\'t want to drop*', y: 930 },
-  { id: 'E16', beats: 10, tin: 'fadewhite', x: 24, cap: 'One button. *Play in your browser.*', y: 930, capAt: 1.5 },
+  { id: 'E16', beats: 10, tin: 'fadewhite', x: 24, cap: 'One button. *Play in your browser.*', y: 985, capAt: 1.5 },
 ];
 
 // Whole frames only: where each shot starts, how long it stays, and how many frames to record (the tail is covered by the next transition).
