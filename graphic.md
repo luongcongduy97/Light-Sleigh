@@ -30,19 +30,40 @@ Mỗi đêm đổi màu trời: đêm 1 tím trong, đêm 2 xanh lục có cực
 - **Ngỗng:** thân tròn, cánh ba lớp lông vỗ thật, mỏ cam mở được, mặt cau có.
 
 ## Cảnh nền
-Sao và trăng, dãy núi và hai lớp đồi thông trôi chậm hơn nhà, tuyết rơi nhiều lớp xa gần. Trước nhà có hàng rào, hòm thư, bụi cây (chỉ trang trí, không va chạm). Màn dọc thấy thêm trời ở trên và đường phố có đèn, người tuyết, cây thông treo đèn ở dưới; vùng chơi giữ nguyên.
+Sao và trăng có mây mỏng trôi qua, dãy núi và hai lớp đồi thông trôi chậm hơn nhà, sương nằm dưới thung lũng. Trên đồi có 19 căn nhà nhỏ, cứ thắp được hai nhà thì thêm một căn ở xa sáng đèn. Tuyết là từng bông có chỗ đứng thật trong không gian: bông gần lướt nhanh và nhoè, bay nhanh thì kéo vệt. Trước nhà có hàng rào, hòm thư, bụi cây (chỉ trang trí, không va chạm). Màn dọc thấy thêm trời ở trên và đường phố có đèn, người tuyết, cây thông treo đèn ở dưới; vùng chơi giữ nguyên.
 
 ## Hoạt ảnh và phản hồi
 | Lúc | Hình |
 |---|---|
-| Thả quà | Xe co giãn, ngóc đầu lên, đống quà rung |
-| Trúng ống khói | Ống khói phình ra nuốt quà, pháo giấy, cửa sổ và dây đèn bật sáng, có em bé vẫy tay, số điểm nảy lên |
+| Đang bay | Lumi kéo đuôi sao, càng xe để lại vệt sương, khăn và dây cương bay theo gió, đèn đuôi đung đưa |
+| Thả quà | Xe co giãn, ngóc đầu lên, Pip vung tay, đống quà lắc lư, quà rơi có đuôi sáng |
+| Nhặt quà | Hộp nảy vào đống quà, dù rỗng xẹp dần rồi bay đi |
+| Trúng ống khói | Sóng xung kích bẻ cong hình, tia sáng, sao và pháo giấy, nhà nhún, tuyết rơi khỏi mái thành rèm, cửa sổ nhấp nháy rồi sáng, em bé bật lên vẫy tay, khói ống khói, Pip giơ tay, Lumi xoay một vòng |
+| Trúng liên tiếp | Đuôi sao đổi màu dần, tới x5 thì thành cầu vồng và cực quang hiện ra |
 | Thả trượt | Hộp bẹp trên mái, tuyết bắn |
-| Đâm | Quà văng tung tóe, Pip cắm đầu xuống tuyết, hai chân ngọ nguậy |
+| Đâm | Quà văng, nảy theo độ dốc của mái rồi nằm phẳng, xe trượt xuống mái, Pip cắm đầu xuống tuyết, sao quay vòng |
 | Bay mất | Xe thu nhỏ dần, lóe thành một chấm sao |
-| Đâm ngỗng | Ngỗng bay tiếp, đội luôn mũ của Pip |
-| Dính bão | Pip và xe cháy đen, tóc dựng |
+| Đâm ngỗng | Lông bay lả tả, ngỗng bay tiếp, đội luôn mũ của Pip |
+| Dính bão | Sét rẽ nhánh quanh xe, Pip và xe cháy đen bốc khói |
+| Xe lướt gần cây | Cây uốn rồi bật lại, rũ tuyết |
+| Qua mốc, qua đêm, kết | Pháo giấy, pháo hoa, ngôi sao trên cổng xoay |
 | Đoạn kết | Máy quay bay lên xuyên mây, Lumi về chỗ giữa các vì sao, Pip rơi dù trúng Moss |
+
+Bảng điểm cũng có lò xo: số chạy dần, ô trọng lượng nảy vào và rơi ra, chữ to rơi từng con. Chuyển cảnh khép lại thành hình ngôi sao.
+
+## Hiệu ứng và vật lý phụ
+Học từ game bể cá 3D. Tất cả nằm trong phần `FXE` của khối `D3` và **chỉ để nhìn**: không quyết định thắng thua, không dùng `rnd()` của bản đồ. Luật chơi chỉ gọi `show('tên', ...)`, hàm cùng tên trong `fx` lo phần hình.
+
+| Phần | Việc |
+|---|---|
+| `emit()` | Pool 2048 hạt, 12 loại. CPU chỉ ghi một ô lúc sinh, GPU tự tính đường bay: lực cản, trọng lực, gió, chạm sàn |
+| `ropeStep()` | Dây verlet cho khăn và hai dây cương |
+| `sp()` | Lò xo giảm chấn cho đầu, tay, quả bông mũ, đèn, quà, nhà, cây, dù, máy quay |
+| `strip()` | Dải sáng: đuôi sao, vệt quà, sét |
+| `wind` | Một trường gió dùng chung cho tuyết, dù, cây, tuyết bay khỏi mái |
+| `strike()` | Sét chân trời, chớp 2 đến 4 nhịp |
+| `cam` | Mắt lệch nhẹ để thấy chiều sâu, mặt phẳng chơi z = 0 đứng yên nên không ảnh hưởng va chạm |
+| Bước cuối | Quầng sáng, tia trăng, sóng xung kích, lệch màu khi va chạm, chỉnh màu theo đêm |
 
 ## Cách dựng model
 Học từ game bể cá 3D: nặn khối, nướng bóng vào đỉnh, phủ tuyết bằng lớp riêng. Mã nằm trong khối `D3` của `index.html`.
@@ -58,6 +79,6 @@ Học từ game bể cá 3D: nặn khối, nướng bóng vào đỉnh, phủ tu
 
 - Mặt phẳng z = 0 trùng khít toạ độ luật chơi, nên vùng va chạm không phụ thuộc hình vẽ.
 - Model được dựng ở luồng phụ, màn hình đầu chỉ chờ những món cần dùng ngay.
-- Máy yếu: tự hạ độ nét 3D, yếu nữa thì bỏ bóng đổ. Không có WebGL2 thì dùng bản vẽ Canvas 2D cũ (xem thử bằng `?2d` ở cuối địa chỉ).
+- Máy yếu: tự hạ độ nét 3D, yếu nữa thì bỏ bóng đổ, bỏ tia trăng và giảm nửa số hạt. Điện thoại dùng ít bông tuyết hơn. Không có WebGL2 thì dùng bản vẽ Canvas 2D cũ (xem thử bằng `?2d` ở cuối địa chỉ).
 
-Máy bật chế độ giảm chuyển động thì tắt rung màn hình.
+Máy bật chế độ giảm chuyển động thì tắt rung, phóng, sóng xung kích, chớp và chữ nảy; chuyển cảnh chỉ mờ dần.

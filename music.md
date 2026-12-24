@@ -43,5 +43,6 @@ C  E5 G5 B5  | A5 -- G5  | F#5 A5 D5 | E5 -- -- | C5 E5 A5 | G5 -- E5  | F#5 D#5
 | Qua mốc, xong đêm | Chuông rải đi lên |
 | Thua | Nhạc nghẹt lại như nghe dưới tuyết, chơi lại thì mở ra |
 | Sét | Nổ lách tách, sấm trầm |
+| Pháo hoa | Tiếng "bụp" nhỏ ở xa rồi rào rào |
 
 Bộ nén âm ở cuối giữ cho nhiều tiếng cùng lúc không bị rè. Mỗi hiệu ứng có thời gian nghỉ để không chồng tiếng.
