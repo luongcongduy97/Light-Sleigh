@@ -68,7 +68,7 @@
 <h3>Robot test pilots</h3>
 <p>The AI also wrote small bots, some careful and some clumsy. They flew each night many times to check that it can be won.</p>
 <h3>Music that feels weight</h3>
-<p>Listen: a heavy sleigh brings out the tuba. A light one brings out the bells.</p>
+<p>Listen: a heavy sleigh brings out the tuba. A light one brings out the bells. Two old public-domain tunes are hidden in the score: We Wish You a Merry Christmas and Shchedryk.</p>
 <button id="back" type="button">Back</button></div></div>
 
 <script>
@@ -171,96 +171,338 @@ function glowSprite(rgb){
 const GLOW = {warm: glowSprite('255,170,85'), star: glowSprite('255,226,122'), volt: glowSprite('190,170,255')};
 function glow(sp, x, y, r, a){ if(a <= .01) return; g.save(); g.globalCompositeOperation = 'lighter'; g.globalAlpha = clamp(a, 0, 1); g.drawImage(sp, x - r, y - r, r * 2, r * 2); g.restore(); }
 
-/* ---------- âm thanh: tạo hoàn toàn bằng Web Audio ---------- */
-const snd = {
-  ac: null, out: null, noise: null, on: store.get('sound') !== '0', last: {},
-  unlock(){
-    if(!this.on) return;
-    if(!this.ac){
-      const A = window.AudioContext || window.webkitAudioContext; if(!A) return;
-      try{
-        this.ac = new A(); const c = this.ac.createDynamicsCompressor(); c.threshold.value = -10; c.ratio.value = 5;
-        this.out = this.ac.createGain(); this.out.gain.value = .6; this.out.connect(c); c.connect(this.ac.destination);
-        this.noise = this.ac.createBuffer(1, this.ac.sampleRate, this.ac.sampleRate); const d = this.noise.getChannelData(0);
-        for(let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      }catch(e){ this.ac = null; return; }
-    }
-    if(this.ac.state !== 'running') this.ac.resume().catch(() => {});
-  },
-  ready(k, ms){ if(!this.on || !this.ac) return false; const n = performance.now(); if(n - (this.last[k] || -1e9) < ms) return false; this.last[k] = n; return true; },
-  tone(type, f, t, dur, vol, at){                                 // f: [tần số, thời điểm 0..1, ...]
-    const a = this.ac, o = a.createOscillator(), v = a.createGain(), s = a.currentTime + (at || 0);
-    o.type = type; o.frequency.setValueAtTime(f[0], s);
-    for(let i = 1; i < f.length; i += 2) o.frequency.exponentialRampToValueAtTime(f[i], s + f[i + 1] * dur);
-    v.gain.setValueAtTime(.0001, s); v.gain.exponentialRampToValueAtTime(vol, s + t); v.gain.exponentialRampToValueAtTime(.0001, s + dur);
-    o.connect(v); v.connect(this.out); o.start(s); o.stop(s + dur + .03); o.onended = () => v.disconnect(); return o;
-  },
-  hiss(type, f0, f1, q, dur, vol, at){
-    const a = this.ac, n = a.createBufferSource(), b = a.createBiquadFilter(), v = a.createGain(), s = a.currentTime + (at || 0);
-    n.buffer = this.noise; b.type = type; b.Q.value = q; b.frequency.setValueAtTime(f0, s); b.frequency.exponentialRampToValueAtTime(f1, s + dur);
-    v.gain.setValueAtTime(vol, s); v.gain.exponentialRampToValueAtTime(.0001, s + dur);
-    n.connect(b); b.connect(v); v.connect(this.out); n.start(s, Math.random() * .4, dur + .02); n.onended = () => v.disconnect();
-  },
-  drop(w){ if(!this.ready('drop', 40)) return; const f = 330 / Math.sqrt(w), d = .17 + .05 * w; this.tone('triangle', [f, f * 2.3, 1], .012, d, .34); this.hiss('bandpass', 700, 2600, 1, d, .12); },
-  catch(w){ if(!this.ready('catch', 60)) return; this.tone('sine', [150, 58, 1], .006, .16, .7); const o = this.tone('triangle', [340 / Math.sqrt(w), 150, 1], .01, .38, .2, .03), v = this.ac.createOscillator(), a = this.ac.createGain(); v.frequency.value = 17; a.gain.value = 45; v.connect(a); a.connect(o.frequency); v.start(); v.stop(this.ac.currentTime + .45); },
-  hit(n){ if(!this.ready('hit', 40)) return; this.tone('sine', [210, 95, .5, 330, 1], .01, .17, .6);
-    const sc = [392, 440, 493.9, 587.3, 659.3, 784, 880, 987.8], a = sc[Math.min(n - 1, 5)], b = sc[Math.min(n + 1, 7)];
-    [[a, .1], [b, .18], [a * 2, .26]].forEach(([f, t]) => { this.tone('sine', [f], .005, .5, .24, t); this.tone('sine', [f * 2.76], .003, .16, .07, t); }); },
-  miss(){ if(!this.ready('miss', 60)) return; this.tone('square', [170, 70, 1], .005, .13, .12); this.hiss('lowpass', 1500, 300, .7, .14, .3); },
-  low(){ if(!this.ready('low', 900)) return; this.tone('sine', [1318], .004, .12, .11); this.tone('sine', [1318], .004, .12, .11, .15); },
-  crash(){ if(!this.ready('crash', 200)) return; this.hiss('lowpass', 3200, 160, .7, .55, .8); this.tone('sawtooth', [185, 175, .3, 46, 1], .02, .85, .22, .08); this.tone('sine', [120, 40, 1], .004, .3, .8); },
-  away(){ if(!this.ready('away', 200)) return; this.tone('sine', [520, 2900, 1], .03, .75, .24); this.tone('sine', [2637], .004, .9, .2, 1.0); this.tone('sine', [3951], .004, .6, .09, 1.02); },
-  phew(){ if(!this.ready('phew', 200)) return; this.tone('triangle', [500, 900, .4, 600, 1], .01, .22, .22, .06); },
-  honk(){ if(!this.ready('honk', 300)) return; for(const [t, f] of [[0, 330], [.2, 300]]){ this.tone('sawtooth', [f, f * 1.25, .3, f * .8, 1], .015, .17, .2, t); this.tone('square', [f * 2.02, f * 2.4, .3, f * 1.6, 1], .015, .15, .07, t); } },
-  zap(){ if(!this.ready('zap', 300)) return; for(let i = 0; i < 5; i++) this.hiss('bandpass', 2600 + i * 500, 900, 2, .06, .5, i * .055); this.tone('sawtooth', [900, 90, 1], .004, .3, .2); },
-  fizz(){ if(!this.ready('fizz', 70)) return; this.hiss('bandpass', 3400, 2200, 3, .05, .35); },
-  boom(){ if(!this.ready('boom', 110)) return; this.tone('sine', [140, 44, 1], .004, .34, .2); this.hiss('highpass', 2600, 6400, .5, .6, .035, .1); },   // pháo hoa ở xa
-  thunder(){ if(!this.ready('thunder', 1500)) return; this.hiss('lowpass', 260, 70, .5, 2.2, .5, .25); },
-  blip(who){ if(!this.ready('blip', 45)) return; const f = {Moss: 150, Pip: 430, Lumi: 1050, Reindeer: 235}[who] * (.92 + Math.random() * .16); this.tone(who === 'Lumi' ? 'sine' : 'triangle', [f, f * .9, 1], .004, .06, .13); },
-  flag(){ if(!this.ready('flag', 300)) return; [587.3, 784, 987.8].forEach((f, i) => this.tone('sine', [f], .005, .45, .22, i * .09)); },
-  clear(){ if(!this.ready('clear', 500)) return; [392, 493.9, 587.3, 784, 987.8, 1174.7].forEach((f, i) => { this.tone('sine', [f], .005, .7, .22, i * .1); this.tone('triangle', [f / 2], .01, .4, .1, i * .1); }); },
-  fall(){ if(!this.ready('fall', 300)) return; this.tone('sine', [2700, 640, 1], .03, 1.35, .13, .35); this.tone('sine', [784], .005, .9, .2, 1.75); this.tone('sine', [1175], .005, .8, .14, 1.85); },
-  stone(at){ this.tone('triangle', [240, 90, 1], .003, .1, .4, at); this.hiss('bandpass', 1500, 500, 2, .06, .3, at); },
-  gust(){ if(!this.ready('gust', 400)) return; this.hiss('bandpass', 380, 1500, 1.2, .9, .4); },
-  start(){ if(!this.ready('start', 100)) return; [392, 493.9, 587.3].forEach((f, i) => this.tone('sine', [f], .005, .4, .22, i * .07)); }
+/* ---------- xưởng âm thanh: nặn mọi mẫu tiếng bằng toán, chạy ở luồng phụ, không dùng file ----------
+   Mỗi tiếng là một món đồ thật được mô phỏng: thanh kim loại rung, dây gảy, giọng nói, hạt tuyết vỡ, giấy sột soạt.
+   Muốn sửa một tiếng thì sửa hàm cùng tên trong INST (nhạc cụ, theo cao độ) hoặc FOLEY (hiệu ứng, có vài bản khác nhau) */
+const studio = () => {
+const {PI, sin, cos, tan, exp, abs, min, max, floor, ceil} = Math, TAU = PI * 2; let SR = 32000, sd = 1;
+const rn = () => { sd ^= sd << 13; sd ^= sd >>> 17; sd ^= sd << 5; return (sd >>> 0) / 4294967296; }, rr = (a, b) => a + rn() * (b - a), any = a => a[floor(rn() * a.length)], hz = m => 440 * 2 ** ((m - 69) / 12);
+const buf = (sec, ch = 2) => Array.from({length: ch}, () => new Float32Array(ceil(sec * SR)));
+const line = (...p) => t => { if(t <= p[0]) return p[1]; for(let i = 2; i < p.length; i += 2) if(t < p[i]){ const k = (t - p[i - 2]) / (p[i] - p[i - 2]); return p[i - 1] + (p[i + 1] - p[i - 1]) * k * k * (3 - 2 * k); } return p[p.length - 1]; };   // đường cong mềm qua các điểm [giây, giá trị, ...]
+const slide = (a, b, d, k = 1) => t => a * (b / a) ** (min(1, t / d) ** k);
+
+/* vật rung: mỗi phần [tần số, độ to, giây tắt hẳn]. pan khác 0 thì tai xa nghe trễ và đục hơn, giống có vật thật cạnh tai */
+function ring(o, t, parts, g = 1, pan = 0){
+  for(const [f, a, d] of parts){ if(f > SR * .45) continue;
+    for(let c = 0; c < o.length; c++){
+      const far = o.length < 2 ? 0 : max(0, c ? -pan : pan), x = o[c], i0 = floor((t + far * .00062) * SR), w = TAU * f / SR, r = exp(-6.91 / (d * SR)), c1 = 2 * r * cos(w), c2 = r * r, n = min(x.length - i0, floor(d * 1.35 * SR)); if(i0 < 0) continue;
+      let y1 = 0, y2 = -a * g * (1 - far * .35) / (1 + far * f / 1500) * sin(w) / r;
+      for(let i = 0; i < n; i++){ const y = c1 * y1 - c2 * y2; y2 = y1; y1 = y; x[i0 + i] += y; }
+    } }
+  return o;
+}
+function mix(o, x, t = 0, g = 1, pan = 0){                      // đặt một tiếng mono vào không gian hai tai
+  for(let c = 0; c < o.length; c++){ const far = o.length < 2 ? 0 : max(0, c ? -pan : pan), i0 = floor((t + far * .00062) * SR), k = far ? 1 - exp(-TAU * (9000 - 7400 * far) / SR) : 1, a = g * (1 - far * .4), n = min(x.length, o[c].length - i0); let y = 0; for(let i = 0; i < n; i++){ y += (x[i] - y) * k; o[c][i0 + i] += y * a; } }
+  return o;
+}
+function pass(o, x, pan, t = 0, g = 1){                         // tiếng di chuyển từ tai này sang tai kia
+  const i0 = floor(t * SR), n = min(x.length, o[0].length - i0); for(let c = 0; c < 2; c++){ let y = 0; for(let i = 0; i < n; i++){ const p = pan(i / SR), far = max(0, c ? -p : p), q = i - far * .00062 * SR, j = q | 0, v = j > 0 ? x[j] + (x[j + 1] - x[j]) * (q - j) || 0 : 0; y += (v - y) * (1 - far * .72); o[c][i0 + i] += y * g * (1 - far * .55); } } return o;
+}
+function noise(sec, kind = 'w'){
+  const x = new Float32Array(ceil(sec * SR)); let a = 0, b = 0, c = 0; for(let i = 0; i < x.length; i++){ const w = rn() * 2 - 1; if(kind === 'w') x[i] = w; else if(kind === 'b'){ a = (a + .02 * w) / 1.02; x[i] = a * 3.5; } else{ a = .99765 * a + w * .099; b = .963 * b + w * .2965; c = .57 * c + w * 1.0527; x[i] = (a + b + c + w * .1848) * .2; } } return x;
+}
+function flt(x, type, f, q = .7){                               // lọc lp, bp, hp; tần số là số hoặc hàm theo giây
+  const fn = typeof f === 'function', k = 1 / q; let s1 = 0, s2 = 0, a1 = 0, a2 = 0, a3 = 0;
+  for(let i = 0; i < x.length; i++){ if(!(i & 31) && (fn || !i)){ const g = tan(PI * min(.45, max(15, fn ? f(i / SR) : f) / SR)); a1 = 1 / (1 + g * (g + k)); a2 = g * a1; a3 = g * a2; } const v3 = x[i] - s2, v1 = a1 * s1 + a2 * v3, v2 = s2 + a2 * s1 + a3 * v3; s1 = 2 * v1 - s1; s2 = 2 * v2 - s2; x[i] = type === 'lp' ? v2 : type === 'bp' ? k * v1 : x[i] - k * v1 - v2; }
+  return x;
+}
+const env = (x, f) => { for(let i = 0; i < x.length; i += 16){ const a = f(i / SR), b = f((i + 16) / SR); for(let j = 0; j < 16 && i + j < x.length; j++) x[i + j] *= a + (b - a) * j / 16; } return x; };
+function sing(sec, f, K, amp, g){                               // cộng K hoạ âm; amp(k, hz, t) quyết định màu tiếng, g(t) độ to
+  const x = new Float32Array(ceil(sec * SR)), a = new Float64Array(K + 1), d = new Float64Array(K + 1); let ph = 0, F = f(0);
+  for(let i = 0; i < x.length; i += 64){ const t = (i + 64) / SR, F2 = f(t), G = g(t); for(let k = 1; k <= K; k++) d[k] = ((F2 * k < SR * .42 ? amp(k, F2 * k, t) * G : 0) - a[k]) / 64;
+    for(let j = 0; j < 64 && i + j < x.length; j++){ ph += TAU * (F + (F2 - F) * j / 64) / SR; const c = 2 * cos(ph); let s0 = 0, s1 = sin(ph), y = 0; for(let k = 1; k <= K; k++){ y += a[k] * s1; a[k] += d[k]; const s2 = c * s1 - s0; s0 = s1; s1 = s2; } x[i + j] = y; } if(ph > 1e4) ph %= TAU; F = F2; }
+  return x;
+}
+const VOW = [[800, 1200, 2600], [480, 1850, 2600], [310, 2200, 3000], [500, 880, 2500], [330, 760, 2300]];   // a e i o u: ba vùng vang của miệng
+const mouth = (V, s = 1, tilt = 1) => (k, f, t) => { const F = typeof V === 'function' ? V(t) : V; let a = .03; for(let j = 0; j < 3; j++){ const q = (f - F[j] * s) / ((80 + j * 60) * s); a += [1, .5, .16][j] / (1 + q * q); } return a / k ** tilt; };
+const morph = (a, b, d) => t => { const k = min(1, t / d); return a.map((v, i) => v + (b[i] - v) * k); };
+function pluck(f, sec, t60, bright, pos = .18){                 // dây gảy (Karplus-Strong)
+  const N = SR / f, x = new Float32Array(ceil(sec * SR)), L = floor(N - .5), fr = N - .5 - L, rho = 10 ** (-3 / (f * t60)), e = flt(noise((N + 2) / SR), 'lp', bright, .6), p = floor(N * pos);
+  for(let n = 0; n < x.length; n++){ const q = n - L, u = q > 0 ? x[q] : 0, v = q > 1 ? x[q - 1] : 0, w = q > 2 ? x[q - 2] : 0; x[n] = (n < N ? e[n] - (n >= p ? e[n - p] * .8 : 0) : 0) + rho * .5 * ((u + v) * (1 - fr) + (v + w) * fr); } return x;
+}
+function grains(o, t, d, n, [f0, f1], [l0, l1], g, wide = .8, shape = () => 1){   // mưa hạt li ti: tuyết vỡ, giấy sột soạt, lửa tí tách
+  for(let i = 0; i < n; i++){ const u = rn(), f = f0 * (f1 / f0) ** rn(), T = u * d, a = g * shape(u) * (.12 + rn() ** 3); if(a > 1e-4) ring(o, t + T, [[f, a, rr(l0, l1)], [f * rr(1.4, 1.9), a * .45, rr(l0, l1) * .7]], 1, rr(-wide, wide)); } return o;
+}
+function bubble(o, t, f0, f1, d, g = 1, pan = 0){ const x = sing(d, slide(f0, f1, d, 1.5), 2, k => k > 1 ? .12 : 1, line(0, 0, .006, 1, d * .35, .7, d, 0)); return mix(o, x, t, g, pan); }
+function jingle(o, t, n, d, g = 1, wide = .7, fall = 1.6){       // chuông xe trượt tuyết: nhiều quả nhỏ va loạn, mỗi quả có 5 vùng vang riêng (theo mô hình của Perry Cook)
+  for(let i = 0; i < n; i++){ const u = (i + rn()) / n, z = rr(.86, 1.12), v = z * rr(.985, 1.015), a = g * (1 - u) ** fall * rr(.3, 1), p = rr(-wide, wide), l = rr(.1, .3); ring(o, t + u * d, [[2500 * v, 1, l], [5300 * v, .3, l * .6], [6500 * v, .3, l * .6], [8300 * v, .3, l * .5], [9800 * v, .22, l * .45]], a, p); } return o;
+}
+const thump = (o, t, f, d, g = 1) => mix(o, sing(d, slide(f * 2.1, f, d * .3, .6), 3, k => [0, 1, .28, .1][k], line(0, 0, .004, 1, d * .3, .5, d, 0)), t, g);
+const puff = (o, t, d, f, g, wide = .6) => { for(const p of [-wide, wide]) mix(o, env(flt(noise(d, 'p'), 'lp', slide(f, f * .3, d), .6), line(0, 0, .008, 1, d * .25, .4, d, 0)), t, g, p); return o; };
+const wood = (o, t, f, g = 1, pan = 0, l = 1) => ring(o, t, [[f, 1, .09 * l], [f * 2.57, .45, .05 * l], [f * 4.95, .16, .025 * l], [f * .5, .3, .06 * l]], g, pan);
+const bar = (f, l = 1, b = 1) => [[f, 1, 2.6 * l], [f * 1.0016, .3, 2.1 * l], [f * 2.756, .2 * b, .8 * l], [f * 5.404, .07 * b, .28 * l], [f * 8.933, .025 * b, .1 * l]];
+const GLIT = [79, 81, 83, 86, 88, 91, 93, 95, 98, 100, 103, 105, 107, 110];   // ngũ cung Sol trưởng, cũng là Mi thứ: rắc vào đêm nào cũng thuận tai
+const glitter = (o, t, d, n, g, shape, up = 0) => { for(let i = 0; i < n; i++){ const u = rn(), j = up ? min(13, max(0, floor((up > 0 ? u : 1 - u) * 11 + rr(0, 4)))) : floor(rn() * 14), f = hz(GLIT[j]), a = g * (shape ? shape(u) : (1 - u) ** 1.5) * rr(.15, 1); ring(o, t + u * d, [[f, a, rr(.35, .9)], [f * 2.756, a * .16, .16]], 1, rr(-.95, .95)); } return o; };
+const flutter = (sec, f, rate, g) => { const x = flt(noise(sec, 'p'), 'lp', f, .8); let ph = 0; for(let i = 0; i < x.length; i++){ ph += TAU * rate(i / SR) / SR; x[i] *= (.18 + .82 * max(0, sin(ph)) ** 2) * g(i / SR); } return x; };
+const swish = (sec, f, q, g, kind = 'p') => env(flt(noise(sec, kind), 'bp', f, q), g);
+
+const INST = {
+  box: {at: [57, 62, 67, 71, 74, 78, 81, 86], make(f){           // hộp nhạc: răng thép, kim gạt tách một cái, thân gỗ
+    const o = buf(2.6, 1), l = (520 / f) ** .3; ring(o, .012, [[f, 1, 2.3 * l], [f * 1.0018, .4, 2.7 * l], [f * 2.003, .13, 1.1 * l], [f * 3.01, .05, .6], [f * 6.267, .085, .17], [f * 17.55, .014, .04]]); ring(o, 0, [[2900, .035, .012], [1700, .03, .02]]); return wood(o, .01, 410, .09); }},
+  glock: {at: [74, 79, 84, 89, 94, 99], make: f => { const o = buf(2.6, 1); ring(o, 0, bar(f, (1000 / f) ** .3)); return wood(o, 0, 950, .035); }},
+  harp: {at: [43, 50, 57, 64, 71, 78], make(f){ const x = pluck(f, 2.4, 3.2 * (200 / f) ** .4, 2600 + f * 2, .3); mix([x], sing(.5, () => f, 1, () => 1, line(0, 0, .01, 1, .5, 0)), 0, .1); return [flt(x, 'lp', 6200, .6)]; }},
+  pizz: {at: [45, 52, 59, 66, 73], make(f){ const o = [flt(pluck(f, .7, .5 * (200 / f) ** .3, 1500 + f * 2, .12), 'lp', 3600, .6)]; ring(o, 0, [[196, .1, .1], [285, .08, .08], [420, .06, .05]]); return o; }},
+  tuba: {sr: 24000, at: [28, 33, 38, 43, 48], make(f){ const x = sing(1.5, t => f * (1 - .035 * exp(-t * 26)) * (1 + .003 * sin(TAU * 4.6 * t) * min(1, t * 2)), 14, (k, h, t) => exp(-(k - 1) * (.36 + .3 * min(1, t * 2.4))) * (k === 1 ? .8 : 1), line(0, 0, .035, 1, .16, .82, .7, .5, 1.5, 0)); mix([x], swish(.12, 420, 1, line(0, 0, .02, 1, .12, 0)), 0, .16); return [x]; }},
+  choir: {sr: 24000, at: [55, 60, 65, 70, 75], make(f){ const o = buf(3.6); for(const [c, p] of [[-5, -.8], [4, -.25], [-2, .3], [6, .85]]){ const q = rr(0, 6), v = rr(4.3, 5.4); mix(o, sing(3.6, t => f * 2 ** (c / 1200) * (1 + .0045 * sin(TAU * v * t + q) * min(1, t)), 12, mouth([390, 800, 2300], 1, 1.15), line(0, 0, .7, 1, 2, .85, 3.6, 0)), rr(0, .04), 1, p); } for(const p of [-.6, .6]) mix(o, swish(3.6, 900, .8, line(0, 0, .8, 1, 2, .8, 3.6, 0)), 0, .02, p); return o; }},
+  glass: {at: [67, 74, 81, 88], make(f){             // ly thuỷ tinh miết tay: tiếng của các vì sao
+    const o = buf(3.8); for(const [c, p, b] of [[-3, -.7, .6], [3, .7, .47], [0, 0, .8]]) mix(o, sing(3.8, () => f * 2 ** (c / 1200), 4, (k, h, t) => [0, 1, .2, .07, .03][k] * (1 + .3 * sin(TAU * b * t + k + p)), line(0, 0, .22, 1, 1.2, .55, 3.8, 0)), 0, 1, p); return o; }},
+  whis: {at: [67, 73, 79, 85], make(f){ const x = sing(1.6, t => f * (1 - .03 * exp(-t * 40)) * (1 + .006 * sin(TAU * 5.2 * t) * line(.15, 0, .5, 1)(t)), 4, k => [0, 1, .09, .06, .015][k], line(0, 0, .05, 1, .9, .8, 1.6, 0)); mix([x], swish(1.6, f * 1.02, 5, line(0, 0, .03, 1, .15, .5, 1.6, 0)), 0, .13); return [x]; }},
+  chime: {at: [55, 62, 69], make(f){ const o = buf(4.2); for(const [p, c] of [[-.5, .9994], [.5, 1.0006]]) ring(o, 0, [[f * .617, .16, 2], [f * 1.21, .1, 1.6], [f * 2, 1, 4.6], [f * 2.99, .75, 3.6], [f * 4.17, .5, 2.4], [f * 5.55, .22, 1.3], [f * 7.1, .08, .7]].map(q => [q[0] * c, q[1], q[2]]), 1, p); return wood(o, 0, 620, .15); }}
 };
 
-/* ---------- nhạc: hộp nhạc nhịp 3/4, nghe được trọng lượng của xe ---------- */
-const hz = n => { const m = /^([A-G])(#?)(\d)$/.exec(n), i = {C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11}[m[1]] + (m[2] ? 1 : 0) + 12 * (+m[3] + 1); return 440 * 2 ** ((i - 69) / 12); };
-const CHORD = {G: ['G2', 'B3', 'D4'], C: ['C3', 'C4', 'E4'], Em: ['E2', 'B3', 'E4'], D: ['D3', 'A3', 'F#4'], Am: ['A2', 'C4', 'E4'], B: ['B2', 'D#4', 'F#4']};
+const FOLEY = {
+  /* --- đồ chơi và tuyết --- */
+  jing: [4, i => jingle(buf(.75), 0, 9 + i * 2, .2 + i * .03)],
+  jings: [2, i => jingle(jingle(buf(1.5), 0, 16, .3), .34, 20, .6, .9)],
+  drum: [2, i => { const o = buf(.35); ring(o, 0, [[98 + i * 5, 1, .2], [171, .4, .11], [236, .22, .07], [402, .1, .04]]); return mix(o, swish(.12, 1900, .8, line(0, 0, .003, 1, .12, 0)), 0, .22); }],
+  brush: [3, i => pass(buf(.24), swish(.2, 2300 + i * 250, .8, line(0, 0, .05, 1, .2, 0)), t => (i - 1) * .5 + t * 2)],
+  wrap: [3, i => { const o = buf(.5); let t = 0; while(t < .3){ grains(o, t, rr(.02, .05), 14, [900, 4200], [.002, .008], rr(.3, 1) * (1 - t * 2.4), .7); t += rr(.03, .07); } return grains(o, 0, .36, 26, [7000, 11000], [.002, .005], .16, .9, u => 1 - u); }],
+  whoo: [3, i => pass(buf(.8), swish(.7, slide(420, 1700 + i * 120, .45), 1.6, line(0, 0, .09, 1, .3, .45, .7, 0)), t => .1 - t * 1.1)],
+  pomf: [3, i => { const o = buf(.6); thump(o, 0, 88 + i * 6, .2, .6); puff(o, 0, .2, 1200, .8); return grains(o, .015, .24, 70, [420, 2400], [.004, .014], .3, .8, u => (1 - u) ** 2); }],
+  crun: [4, i => { const o = buf(.5); let t = 0; while(t < .2 + i * .02){ const a = sin(PI * min(1, t / .24)) ** .7; grains(o, t, .012, 7, [380, 1900], [.004, .013], .7 * a, .5); t += rr(.007, .015); } grains(o, .1, .28, 40, [900, 3000], [.002, .007], .2, .9, u => (1 - u) ** 2); return puff(o, 0, .16, 520, .4, .4); }],
+  boing: [3, i => { const w = 12 + i * 2; return [sing(.95, t => (150 + i * 12) * (1 + .75 * exp(-t * 7)) * (1 + .3 * exp(-t * 4.2) * sin(TAU * w * t)), 7, (k, h, t) => exp(-(k - 1) * (.55 + t * 1.6)) * (1 + .5 * sin(TAU * w * t + k)), line(0, 0, .008, 1, .2, .55, .95, 0))]; }],
+  gulp: [3, i => { const o = buf(.5); ring(o, 0, [[340 + i * 30, .5, .03]]); bubble(o, .005, 250 + i * 18, 105, .085, .8); bubble(o, .075, 120, 480 + i * 60, .12, 1); bubble(o, .19, 420, 760 + i * 80, .05, .28, -.4); return bubble(o, .25, 560, 1050 + i * 90, .04, .18, .5); }],
+  clop: [3, i => ring(wood(buf(.4), .004, 300 + i * 34, .7, -.1, 1.3), 0, [[176 + i * 14, 1, .15], [520 + i * 30, .3, .07]])],
+  glit: [3, i => { const o = glitter(buf(2.4), .02, 1.3, 34, .5); return grains(o, 0, .9, 26, [8500, 12500], [.01, .03], .07, .95, u => 1 - u); }],
+  rise: [2, i => glitter(buf(2.6), 0, 1.5, 44, .5, u => .35 + .65 * u, 1)],
+  squk: [2, i => { const f = line(0, 700, .05, 1250 + i * 120, .13, 1050, .24, 560); return [flt(sing(.28, f, 6, (k, h, t) => [0, 1, .5, .3, .1, .06, .03][k] * (1 + .4 * sin(TAU * 47 * t)), line(0, 0, .015, 1, .12, .7, .28, 0)), 'lp', 3400, .7)]; }],
+  poof: [2, i => { const o = buf(.5); puff(o, 0, .34, 1100, .8, .8); return mix(o, sing(.34, slide(240 - i * 20, 92, .3), 5, k => 1 / k ** 1.7, line(0, 0, .02, 1, .34, 0)), 0, .4); }],
+  bump: [3, i => grains(wood(thump(buf(.3), 0, 96 + i * 10, .12, .6), .002, 420 + i * 60, .3, rr(-.3, .3)), .01, .1, 18, [500, 2200], [.003, .01], .22, .7, u => 1 - u)],
+  creak: [3, i => { const o = buf(.7); let t = .01, r = 1 / 52; while(t < .5){ const a = sin(PI * t / .5) * rr(.6, 1); ring(o, t, [[430 + i * 60, a, .02], [910 + i * 70, a * .5, .014], [1500, a * .2, .008]], .6, .2); r *= t < .28 ? .965 : 1.03; t += r * rr(.9, 1.1); } return o; }],
+  chute: [1, () => { const o = buf(1.3); thump(o, 0, 84, .18, .45); puff(o, 0, .3, 1400, .8, .9); pass(o, flutter(1.2, 1500, t => 19 - t * 9, line(0, 0, .08, 1, .4, .5, 1.2, 0)), t => sin(t * 5) * .5, .06, .9); return grains(o, .05, .5, 30, [1200, 3600], [.002, .008], .16, .9, u => 1 - u); }],
+  page: [2, i => { const o = buf(.4); pass(o, swish(.3, slide(1300, 3000, .2), 1, line(0, 0, .06, 1, .14, .5, .3, 0)), t => -.6 + t * 4, 0, .5); return grains(o, 0, .22, 22, [1300, 4000], [.002, .006], .3, .8, u => sin(PI * u)); }],
+  rip: [1, () => { const o = buf(.8); let t = 0; while(t < .55){ grains(o, t, .01, 6, [1100, 3800], [.002, .006], .35 + t, .6); t += rr(.006, .013) * (1 - t * .8); } return grains(o, .5, .25, 30, [900, 3400], [.002, .008], .5, .9, u => 1 - u); }],
+  stone: [3, i => { const o = buf(.4); wood(o, 0, 640 + i * 90, .8, .2, .7); ring(o, .001, [[2100 + i * 160, .3, .02]]); wood(o, .075, 560 + i * 80, .4, .1, .7); wood(o, .125, 600 + i * 70, .18, .15, .7); return thump(o, .002, 105, .1, .5); }],
+  tick: [3, i => { const o = buf(.25); wood(o, 0, 780 + i * 60, .8, .1, .6); return ring(o, .003, [[1568, .3, .16], [3136, .08, .07]], 1, -.1); }],
+  heart: [1, () => thump(thump(buf(.55), 0, 62, .16, 1), .2, 72, .14, .7)],
+  fire: [2, i => { const o = buf(3); for(const p of [-.5, .5]) mix(o, env(flt(noise(3, 'b'), 'lp', 320, .7), line(0, 0, .5, 1, 2, .8, 3, 0)), 0, .35, p); grains(o, .1, 2.6, 46, [600, 2600], [.003, .02], .8, .6, u => sin(PI * u)); return grains(o, .1, 2.6, 9, [240, 620], [.01, .03], .8, .3, u => sin(PI * u)); }],
+  /* --- lúc hỏng việc: vui chứ không chói tai --- */
+  crash: [2, i => { const o = buf(1.7); thump(o, 0, 76, .3, .55); puff(o, 0, .55, 1900, 1.2, .9); for(let j = 0; j < 9; j++) wood(o, .03 + j * j * .011 + rr(0, .02), rr(260, 780), .5 * (1 - j * .08), rr(-.8, .8), 1.3); grains(o, .02, .7, 130, [420, 2600], [.004, .015], .4, .95, u => (1 - u) ** 2); return jingle(o, .06, 34, .9, .13, .95, 1.2); }],
+  wah: [1, () => { const N = [[0, .24, 62], [.27, .24, 61], [.54, .24, 60], [.81, .95, 59]], x = buf(1.9, 1); for(const [t, d, m] of N){ const f = hz(m), L = d > .5; mix(x, sing(d, u => f * (1 - .03 * exp(-u * 30)) * (1 + (L ? .022 * sin(TAU * 5.4 * u) * min(1, u * 2) - u * .03 : 0)), 16, mouth(u => { const k = L ? .5 + .5 * sin(TAU * 5.4 * u - 1) : sin(PI * min(1, u / d)); return VOW[4].map((v, j) => v + (VOW[0][j] - v) * k); }, .95, .75), line(0, 0, .03, 1, d * .6, .75, d, 0)), t); } return [flt(x[0], 'lp', 2600, .6)]; }],
+  twang: [1, () => { const o = buf(1.7); mix(o, sing(1.5, t => 172 * (1 + .24 * exp(-t * 2.6) * sin(TAU * (11 + t * 9) * t)), 12, (k, h, t) => exp(-(k - 1) * (.22 + t * 1.1)) * (k % 2 ? 1 : .6), line(0, 0, .004, 1, .3, .5, 1.5, 0)), 0, .8); for(const p of [-.7, .7]) mix(o, flt(flutter(.9, 2400, t => 31 + sin(t * 40) * 14, line(0, 0, .1, 1, .3, .6, .9, 0)), 'hp', 700), .12, .4, p); return o; }],
+  pine: [2, i => { const o = buf(1); for(let j = 0; j < 4; j++) grains(o, j * .1, .2, 60, [900, 3600], [.002, .009], .34 * (1 - j * .2), .95, u => sin(PI * u)); wood(o, .02, 240, .6, 0, 1.4); wood(o, .13, 330, .3, .4); return pass(o, swish(.9, slide(1500, 600, .8), .9, line(0, 0, .1, 1, .9, 0)), t => .5 - t, 0, .5); }],
+  slip: [1, () => { const o = buf(.7); mix(o, sing(.5, slide(520, 170, .45), 5, k => 1 / k ** 1.6, line(0, 0, .03, 1, .5, 0)), 0, .4); let t = 0; while(t < .3){ grains(o, t, .01, 5, [500, 1700], [.004, .012], .4 * (1 - t * 2), .3); t += rr(.008, .016); } return puff(o, 0, .4, 1200, .5, .8); }],
+  birds: [1, () => { const o = buf(1.7); for(let j = 0; j < 7; j++){ const a = j * .9; mix(o, sing(.16, line(0, 1500, .05, 2350 + (j % 3) * 180, .16, 1700), 2, k => k > 1 ? .08 : 1, t => max(0, sin(PI * t / .16)) * (.6 + .4 * sin(TAU * 30 * t))), .05 + j * .2, .6 * (1 - j * .1), sin(a) * .9); } return o; }],
+  /* --- giọng --- */
+  moss: [5, i => [flt(sing(.17, t => 112 * (1 + .1 * sin(PI * t / .17)) * (1 + .02 * sin(TAU * 27 * t)), 26, mouth(VOW[i], .82, .85), line(0, 0, .02, 1, .1, .7, .17, 0)), 'lp', 2600, .6)]],
+  pip: [5, i => [flt(sing(.12, t => 385 * (1 + .09 * sin(PI * t / .12)), 9, mouth(VOW[i], 1.22, .7), line(0, 0, .014, 1, .07, .7, .12, 0)), 'lp', 4200, .6)]],
+  deer: [4, i => { const x = sing(.13, t => 190 * (1 + .12 * sin(PI * t / .13)), 16, mouth(VOW[i], 1, .5), line(0, 0, .012, 1, .13, 0)); mix([x], noise(.13), 0, .1); return [flt(flt(x, 'bp', 1250, 1.1), 'hp', 500)]; }],
+  choo: [1, () => { const o = buf(1.35), x = sing(.36, line(0, 150, .3, 235, .36, 250), 18, mouth(morph(VOW[3], VOW[0], .3), .85, .8), line(0, 0, .12, .5, .3, 1, .36, 0)); mix(o, x, 0, .55); mix(o, swish(.36, slide(700, 1700, .34), 1.4, line(0, 0, .3, 1, .36, 0)), 0, .4);
+    mix(o, swish(.2, slide(3300, 1500, .18), .9, line(0, 0, .012, 1, .07, .6, .2, 0)), .385, .85); mix(o, sing(.6, slide(330, 118, .5, .6), 20, mouth(morph(VOW[2], VOW[4], .1), .85, .7), line(0, 0, .02, 1, .15, .7, .6, 0)), .44, .9); puff(o, .39, .5, 1500, .5, .9); return mix(o, flutter(.42, 700, t => 26 - t * 22, line(0, 0, .03, 1, .42, 0)), .62, .5); }],
+  oof: [1, () => { const o = buf(.7); thump(o, 0, 74, .26, .8); puff(o, 0, .3, 900, .7); mix(o, sing(.34, slide(205, 105, .3), 18, mouth(morph(VOW[3], VOW[4], .2), .85, .8), line(0, 0, .02, 1, .34, 0)), .05, .8); return grains(o, .02, .35, 60, [420, 2000], [.004, .014], .22, .9, u => (1 - u) ** 2); }],
+  phew: [1, () => { const o = buf(.8); mix(o, swish(.5, line(0, 1900, .12, 1500, .5, 620), 1.6, line(0, 0, .05, 1, .22, .6, .5, 0)), 0, .7, -.1); return mix(o, sing(.48, line(0, 480, .1, 560, .45, 300), 8, mouth(morph(VOW[2], VOW[4], .16), 1.2, .9), line(0, 0, .08, .8, .2, .6, .48, 0)), .06, .5, .1); }],
+  honk: [4, i => { const up = i < 2, d = .2 + (i % 2) * .07, f = line(0, 270, .025, 390 + i * 16, d * .7, 365, d, 285), x = sing(d + .02, f, 12, (k, h, t) => (.12 + 1 / (1 + ((h - 980) / 300) ** 2) + .55 / (1 + ((h - 1750) / 380) ** 2) + .2 / (1 + ((h - 2700) / 500) ** 2)) * (1 + .35 * sin(TAU * 62 * t + k)), line(0, 0, .015, 1, d * .7, .85, d, 0)); mix([x], swish(d, 1500, 1.2, line(0, 0, .02, 1, d, 0)), 0, .13); return [flt(x, 'lp', 3300, .6)]; }],
+  flap: [3, i => mix(mix(buf(.3), env(flt(noise(.22, 'p'), 'bp', slide(560 + i * 60, 210, .2), .8), line(0, 0, .05, 1, .22, 0)), 0, 1, -.3), env(flt(noise(.22, 'p'), 'bp', slide(500, 190, .2), .8), line(0, 0, .06, 1, .22, 0)), .004, 1, .3)],
+  /* --- trời đêm và vũ trụ --- */
+  fizz: [4, i => grains(buf(.24), 0, .15, 60, [1100, 3600], [.004, .016], .4, .9, u => sin(PI * u))],
+  zap: [1, () => { const o = buf(1.1); for(let j = 0; j < 9; j++){ const t = j * .05 + rr(0, .02); grains(o, t, .03, 18, [900, 3800], [.002, .009], .75 * (1 - j * .08), .95); } mix(o, sing(.75, t => slide(980, 88, .7, .7)(t) * (1 + .13 * sin(TAU * 43 * t)), 7, k => 1 / k ** 1.5, line(0, 0, .006, 1, .3, .5, .75, 0)), 0, .55); thump(o, 0, 52, .4, .8); return puff(o, 0, .5, 900, .5, .9); }],
+  thun: [2, i => { const o = buf(4.4), n = 9, B = Array.from({length: n}, (_, j) => [j ? rr(.1, 2.8) : .05, rr(.25, .8), j ? rr(.25, .8) : 1]); for(const p of [-.8, .8]) mix(o, env(flt(flt(noise(4.4, 'b'), 'lp', slide(210, 75, 3), .7), 'hp', 26), t => { let a = 0; for(const [c, w, g] of B){ const u = (t - c) / w; a += u < 0 ? g * exp(-u * u * 40) : g * exp(-u * 2.4); } return a * line(3, 1, 4.4, 0)(t); }), 0, 1, p); for(const p of [-.7, .7]) mix(o, env(flt(noise(4, 'p'), 'bp', slide(760, 260, 3), .7), t => { let a = 0; for(const [c, w, g] of B) if(t > c) a += g * exp(-(t - c) / w * 3.4) * min(1, (t - c) * 14); return a * line(2.4, 1, 4, 0)(t); }), .02, .34, p); return o; }, 24000],
+  boom: [4, i => { const o = buf(2.6); thump(o, 0, 74 + i * 5, .26, .28); puff(o, .005, .5, 1100, 1.5, .7); grains(o, .16, 1.4, 130, [1100, 3800], [.004, .02], .9, .95, u => sin(PI * min(1, u * 3) / 2) * (1 - u) ** 1.4); return glitter(o, .25, 1.3, 11, .6); }],
+  fly: [1, () => { const o = buf(1.9), x = sing(1.05, t => slide(430, 2050, 1, 1.25)(t) * (1 + .014 * sin(TAU * 7 * t)), 3, k => [0, 1, .1, .05][k], line(0, 0, .06, 1, .8, .75, 1.05, 0)); mix([x], swish(1.05, slide(430, 2050, 1, 1.25), 7, line(0, 0, .06, 1, 1.05, 0)), 0, .35); pass(o, x, t => -.35 + t * .7, 0, .7); return pass(o, swish(1.3, slide(280, 1500, 1), .9, line(0, 0, .5, 1, 1.3, 0)), t => .5 - t * .9, 0, .55); }],   // còi trượt của xiếc
+  star: [1, () => { const o = buf(3.4), pan = t => .9 - t * 1.1; pass(o, sing(1.6, slide(2500, 588, 1.5, .8), 3, k => [0, 1, .16, .06][k], t => line(0, 0, .2, .8, .9, 1, 1.6, 0)(t) * (.8 + .2 * sin(TAU * 13 * t))), pan, 0, .5); pass(o, swish(1.6, slide(2900, 700, 1.5), 1.6, line(0, 0, .5, 1, 1.6, 0)), pan, 0, .3); return glitter(o, .15, 1.7, 40, .3, u => 1 - u * .6, -1); }],
+  gust: [1, () => { const o = buf(2.3); for(const [p, k] of [[-.7, 0], [.7, .12]]) mix(o, swish(2.2, line(0, 260, .7 + k, 900, 1.3, 620, 2.2, 240), 1.1, line(0, 0, .7, 1, 1.2, .7, 2.2, 0)), k * .3, 1, p); return pass(o, flutter(1.6, 1300, t => 15 + sin(t * 3) * 4, line(0, 0, .5, 1, 1.6, 0)), t => .7 - t * .9, .2, .5); }],
+  melt: [1, () => { const o = glitter(buf(4), 0, 2.3, 70, .32, u => sin(PI * u) ** .6 + .1, 1); for(const [m, p] of [[67, -.7], [74, .2], [79, .7]]) mix(o, sing(3, t => hz(m) * (1 + .03 * t * t / 4), 3, k => [0, 1, .2, .05][k], line(0, 0, 1.2, .5, 2, .4, 3, 0)), 0, .4, p); return o; }],
+  /* --- nền chạy vòng: cuối nối êm vào đầu --- */
+  wind: [1, () => loop(9, 1.5, () => { const o = buf(10.5); for(const [p, a, b] of [[-.85, .11, 1], [.85, .13, 4], [0, .07, 2.5]]) mix(o, env(flt(noise(10.5, 'p'), 'bp', t => 360 + 170 * sin(TAU * a * t + b) + 60 * sin(TAU * .31 * t + b), 1.1), t => .6 + .4 * sin(TAU * a * 1.3 * t + b * 2)), 0, 1, p); return o; }), 24000],
+  volt: [1, () => loop(3, .4, () => { const o = buf(3.4); for(const p of [-.5, .5]) mix(o, sing(3.4, () => 61 + p, 9, k => 1 / k ** 1.3, t => .6 + .4 * sin(TAU * 1.3 * t + p * 3)), 0, .16, p); return grains(o, 0, 3.4, 130, [900, 3600], [.002, .011], .55, .95); }), 32000]
+};
+function loop(sec, f, make){ return make().map(x => { const n = floor(sec * SR), m = floor(f * SR), y = x.slice(0, n); for(let i = 0; i < m && n + i < x.length; i++){ const k = i / m; y[i] = x[i] * Math.sqrt(k) + x[n + i] * Math.sqrt(1 - k); } return y; }); }
+
+/* vang: "room" là góc phòng ấm sát tai, "cosmo" là bầu trời sao rộng và lâu tắt, âm cao tắt trước cho êm */
+const ECHO = {
+  room: () => { const o = buf(.8); for(const c of [0, 1]){ const x = o[c]; for(let i = 0; i < 9; i++) x[floor(rr(.004, .05) * SR)] += rr(-.6, .6) * (1 - i * .07); const n = noise(.8); for(let i = 0; i < n.length; i++) x[i] += n[i] * .16 * exp(-i / SR * 11); flt(x, 'lp', 3800, .6); flt(x, 'hp', 160); } return o; },
+  cosmo: () => { const o = buf(4.6); for(const c of [0, 1]) for(const [f, q, t60, g] of [[260, .7, 3.6, .8], [800, .7, 4.6, 1], [2200, .7, 3.4, .7], [7200, .6, 1.8, .4]]){ const n = flt(noise(4.6), 'bp', f, q), x = o[c]; for(let i = 0; i < n.length; i++){ const t = i / SR; x[i] += n[i] * g * min(1, t / .05) * exp(-6.91 * t / t60) * (1 + .25 * sin(TAU * (.7 + c * .2) * t + f)); } } return o; }
+};
+const LIST = []; for(const k of ['box', 'glock']) INST[k].at.forEach((m, i) => LIST.push(k + '|' + i)); LIST.push('tick|0', 'jings|0', 'jing|0', 'moss|0', 'moss|1', 'moss|2', 'moss|3', 'moss|4', 'choo|0', 'cosmo|0', 'room|0'); for(const k in INST) INST[k].at.forEach((m, i) => LIST.push(k + '|' + i)); for(const k in FOLEY) for(let i = 0; i < FOLEY[k][0]; i++) LIST.push(k + '|' + i);
+function bake(id){                                              // trả về [các kênh, tần số lấy mẫu], đỉnh luôn là 1
+  const [k, i] = id.split('|'), I = INST[k], F = FOLEY[k]; sd = 7; for(const c of id) sd = Math.imul(sd ^ c.charCodeAt(0), 16777619) | 0; if(!sd) sd = 1; SR = (I ? I.sr : F && F[2]) || 32000;
+  let o = I ? I.make(hz(I.at[i])) : F ? F[1](+i) : ECHO[k](), p = 1e-6, end = 0; const ring0 = F && F[2] && k !== 'thun';
+  for(const x of o) for(let j = 0; j < x.length; j++) p = max(p, abs(x[j])); for(const x of o) for(let j = x.length - 1; j > end; j--) if(abs(x[j]) > p * .0012){ end = j; break; }
+  if(!ring0){ o = o.map(x => x.slice(0, end + 1)); const n = min(end, floor(.02 * SR)); for(const x of o) for(let j = 0; j < n; j++) x[end - j] *= j / n; }   // cắt phần đuôi không còn nghe thấy cho nhẹ máy
+  for(const x of o) for(let j = 0; j < x.length; j++) x[j] /= p; return [o, SR];
+}
+return {bake, list: [...new Set(LIST)], at: Object.fromEntries(Object.entries(INST).map(([k, v]) => [k, v.at]))};
+};
+
+/* ---------- máy phát: đặt từng tiếng vào không gian quanh tai, thêm vang phòng và vang trời sao ----------
+   Khâu cuối theo nghiên cứu về ASMR: bớt dải quanh 5 kHz (gắt), đầy hơn ở 40 đến 80 Hz, thêm chút lấp lánh trên 11 kHz */
+const snd = {
+  ac: null, pre: null, fx: null, room: null, cosmo: null, echo: null, kit: null, on: store.get('sound') !== '0', last: {}, bank: {}, seq: {}, live: 0, trim: 1, amb: {}, nose: null,
+  forge(){                                                        // dựng mẫu ở luồng phụ; không có luồng phụ thì dựng dần giữa các khung hình
+    if(this.kit) return; this.kit = studio(); const Q = this.kit.list, has = id => { const [k, i] = id.split('|'); return this.bank[k] && this.bank[k][i]; }, put = (id, v) => { const [k, i] = id.split('|'); (this.bank[k] || (this.bank[k] = []))[i] = v; };
+    const slowly = () => { let n = 0; const step = () => { const t = performance.now(); while(n < Q.length && performance.now() - t < 6){ const id = Q[n++]; if(!has(id)) put(id, this.kit.bake(id)); } if(n < Q.length) setTimeout(step, 30); }; step(); };
+    try{
+      const w = new Worker(URL.createObjectURL(new Blob(['const S=(' + studio + ')();for(const id of S.list){const [o,r]=S.bake(id);postMessage([id,o,r],o.map(x=>x.buffer));}'], {type: 'text/javascript'})));
+      w.onmessage = e => { put(e.data[0], [e.data[1], e.data[2]]); if(e.data[0] === Q[Q.length - 1]) w.terminate(); }; w.onerror = () => { w.terminate(); slowly(); };
+    }catch(e){ slowly(); }
+  },
+  unlock(){
+    if(!this.on) return; this.forge();
+    if(!this.ac){ const A = window.AudioContext || window.webkitAudioContext; if(!A) return; try{ this.ac = new A(); this.wire(); }catch(e){ this.ac = null; return; } }
+    if(this.ac.state !== 'running') this.ac.resume().catch(() => {});
+  },
+  gain(v, to){ const x = this.ac.createGain(); x.gain.value = v; if(to) x.connect(to); return x; },
+  filter(type, f, q, db, to){ const x = this.ac.createBiquadFilter(); x.type = type; x.frequency.value = f; if(q) x.Q.value = q; if(db) x.gain.value = db; if(to) x.connect(to); return x; },
+  press(th, knee, ratio, at, rel, to){ const c = this.ac.createDynamicsCompressor(); c.threshold.value = th; c.knee.value = knee; c.ratio.value = ratio; c.attack.value = at; c.release.value = rel; c.connect(to); return c; },
+  wire(){
+    const a = this.ac, last = this.press(-4, 2, 20, .002, .14, this.gain(.84, a.destination)), glue = this.press(-16, 14, 2, .016, .24, last);
+    this.pre = this.filter('lowshelf', 80, 0, 2.5, this.filter('peaking', 5000, .8, -5, this.filter('highshelf', 11000, 0, 2, glue))); this.fx = this.gain(.6, this.pre);
+    this.room = this.gain(1); this.cosmo = this.gain(1);   // hai bộ vang được cắm vào khi mẫu của chúng dựng xong, xem care()
+    const dl = a.createDelay(1), dr = a.createDelay(1), lp = this.filter('lowpass', 2600, .5, 0, dl); this.echo = this.gain(1);   // tiếng vọng nảy qua lại hai tai
+    dl.delayTime.value = .29; dr.delayTime.value = .29; this.echo.connect(dl); dl.connect(dr); const fb = this.gain(.42, lp); dr.connect(fb); for(const [d, p] of [[dl, -.75], [dr, .75]]){ d.connect(this.gain(.34, this.pan(p, this.pre))); d.connect(this.gain(.25, this.cosmo)); }
+  },
+  pan(p, to){ const a = this.ac; if(!a.createStereoPanner) return to; const x = a.createStereoPanner(); x.pan.value = p; x.connect(to); return x; },
+  raw(e){ const a = this.ac, b = a.createBuffer(e[0].length, e[0][0].length, e[1]); e[0].forEach((x, c) => b.getChannelData(c).set(x)); return b; },
+  get(k, i){ const L = this.bank[k], e = L && L[i]; return !e ? null : Array.isArray(e) ? (L[i] = this.raw(e)) : e; },
+  ready(k, ms){ if(!this.on || !this.ac) return false; const n = performance.now(); if(n - (this.last[k] || -1e9) < ms) return false; this.last[k] = n; return true; },
+  /* k: tên mẫu, g: độ to, at: sau bao lâu, r: nhanh chậm (cao thấp), room và cosmo: lượng vang, echo: vọng qua lại, lp: làm đục */
+  play(k, g = .5, {at = 0, r = 1, pan = 0, room = .18, cosmo = .05, echo = 0, lp = 0, i = -1, vary = .03, to = null, wet = null, dur = 0} = {}){
+    const a = this.ac, L = this.bank[k]; if(!this.on || !a || !L || this.live > (to ? 64 : 110)) return null;   // quá đông thì nhạc nhường trước, hiệu ứng luôn còn chỗ
+    if(i < 0){ i = Math.floor(Math.random() * L.length); if(L.length > 1 && i === this.seq[k]) i = (i + 1) % L.length; this.seq[k] = i; }   // không lặp lại đúng một bản hai lần liền
+    const b = this.get(k, i); if(!b) return null; const n = a.createBufferSource(), v = this.gain(g *= this.trim), s = a.currentTime + Math.max(0, at); n.buffer = b; n.playbackRate.value = r * (1 + (Math.random() * 2 - 1) * vary); n.connect(v);
+    const f = lp ? this.filter('lowpass', lp, .6) : null, o = f || v; if(f) v.connect(f); const p = pan && a.createStereoPanner ? a.createStereoPanner() : null, z = p || o; if(p){ p.pan.value = clamp(pan, -1, 1); o.connect(p); }
+    z.connect(to || this.fx); for(const [q, w] of [[wet || this.cosmo, cosmo], [this.room, room], [this.echo, echo]]) if(w > 0) z.connect(this.gain(w, q));
+    n.start(s); if(dur){ v.gain.setValueAtTime(g, s + dur); v.gain.setTargetAtTime(0, s + dur, .13); n.stop(s + dur + .9); } this.live++; n.onended = () => { this.live--; z.disconnect(); v.disconnect(); }; return {n, v, p};
+  },
+  note(k, m, g, o = {}){ const A = this.kit && this.kit.at[k]; if(!A) return null; let i = 0; A.forEach((x, j) => { if(Math.abs(x - m) < Math.abs(A[i] - m)) i = j; }); return this.play(k, g, {vary: 0, room: .08, cosmo: .22, ...o, i, r: 2 ** ((m - A[i]) / 12)}); },
+  run(k, notes, step, g, o = {}){ notes.forEach((m, j) => this.note(k, m, g, {...o, at: (o.at || 0) + j * step, pan: (o.pan || 0) + ((j % 2) - .5) * .5})); },   // rải nốt, đổi tai trái phải
+  glide(f0, f1, d, g, {at = 0, pan = 0, type = 'sine', cosmo = .15} = {}){ const a = this.ac, o = a.createOscillator(), v = this.gain(0), s = a.currentTime + at, p = this.pan(pan, this.fx); o.type = type; o.frequency.setValueAtTime(f0, s); o.frequency.exponentialRampToValueAtTime(f1, s + d); v.gain.setValueAtTime(0, s); v.gain.linearRampToValueAtTime(g * this.trim, s + d * .2); v.gain.setTargetAtTime(0, s + d * .55, d * .16); o.connect(v); v.connect(p); v.connect(this.gain(cosmo, this.cosmo)); o.start(s); o.stop(s + d * 1.7); o.onended = () => v.disconnect(); },
+  side(x){ return clamp(((x - camX) / viewW) * 2 - 1, -1, 1) * .72; }, me(){ return this.side(s.x); },
+  care(){                                                         // chạy đều: đổi mẫu thô thành mẫu phát được, nạp vang, chỉnh gió và điện theo cảnh
+    const a = this.ac, t = a.currentTime; let n = 0; for(const k in this.bank){ if(k === 'room' || k === 'cosmo') continue; const L = this.bank[k]; for(let i = 0; i < L.length && n < 4; i++) if(Array.isArray(L[i])){ this.get(k, i); n++; } }
+    for(const k of ['room', 'cosmo']){ const e = this.bank[k]; if(e === undefined || !e[0] || this[k].ir) continue; const [x, r] = e[0], q = r / a.sampleRate, b = a.createBuffer(2, Math.floor(x[0].length / q) - 1, a.sampleRate); x.forEach((c, j) => { const y = b.getChannelData(j); for(let i = 0; i < y.length; i++){ const u = i * q, m = u | 0; y[i] = c[m] + ((c[m + 1] || 0) - c[m]) * (u - m); } }); const c = a.createConvolver(); c.buffer = b; this[k].connect(c); c.connect(this.gain(k === 'room' ? .6 : .55, this.pre)); this[k].ir = c; e[0] = b; }
+    for(const k of ['wind', 'volt']) if(!this.amb[k]){ const b = this.get(k, 0); if(b){ const n = a.createBufferSource(), v = this.gain(0, this.pre); n.buffer = b; n.loop = true; n.connect(v); v.connect(this.gain(.12, this.cosmo)); n.start(); this.amb[k] = {n, v}; } }
+    const fly = mode === 'fly', up = clamp((s.alt - 200) / 400, 0, 1); let z = 0; if(fly && !fin) for(const c of clouds){ const d = Math.max(c.x0 - s.x, s.x - c.x1, 0); z = Math.max(z, clamp(1 - d / 520, 0, 1) * (.25 + .75 * clamp(1 - (c.base - s.alt) / 190, 0, 1))); }
+    if(this.amb.wind){ this.amb.wind.v.gain.setTargetAtTime((mode === 'title' ? .03 : E ? .045 : [.032, .045, .1][night]) * (fly ? 1 + up * .7 : .8), t, .5); this.amb.wind.n.playbackRate.setTargetAtTime([.9, 1, 1.25][night] * (fly ? 1 + up * .25 : .9), t, .6); }
+    if(this.amb.volt) this.amb.volt.v.gain.setTargetAtTime(z * .16, t, .12);
+  },
+
+  /* ---- mỗi hàm ứng với một chuyện trong game ---- */
+  drop(w){ if(!this.ready('drop', 40)) return; const p = this.me(), C = music.tones(62), f = C[4 - w]; this.play('wrap', .3, {pan: p}); this.play('whoo', .42, {r: 1.32 - w * .2, pan: p, cosmo: .12}); this.glide(midiHz(f), midiHz(f + 12), .15 + .06 * w, .15, {pan: p}); this.note('pizz', f, .3, {pan: p}); this.play('jing', .1, {at: .03, pan: p}); },   // càng nặng càng trầm và dài
+  catch(w){ if(!this.ready('catch', 60)) return; const p = this.me(); this.play('pomf', .62, {r: 1.14 - w * .13, pan: p}); this.play('boing', .34 + w * .05, {at: .03, r: 1.45 / Math.sqrt(w), pan: p, cosmo: .1}); this.play('wrap', .5, {at: .02, pan: p}); this.play('jing', .3, {at: .02, pan: p}); this.note('tuba', music.now()[0] - (w > 2 ? 12 : 0), .2, {at: .04, dur: .22, pan: p}); if(w > 1) this.play('creak', .3, {at: .1, r: 1.1 - w * .1, pan: p}); if(w > 2) this.play('bump', .6, {r: .62, pan: p}); },
+  hit(n, x){                                                      // ống khói nuốt quà, rồi chuông rải theo đúng hợp âm và đúng nhịp của bản nhạc đang chơi
+    if(!this.ready('hit', 40)) return; const p = x == null ? 0 : this.side(x), k = Math.min(n, 6), at = music.snap(.1), L = music.beatLen() / 4, C = music.tones(67), m = Math.min(5, 3 + (k >> 1));
+    this.play('gulp', .55, {pan: p}); this.play('clop', .34, {at: .06, pan: p, room: .4}); for(let i = 0; i < m; i++) this.note(i ? 'glock' : 'box', C[k - 1 + i], .3 - i * .025, {at: at + i * L, pan: p + (i % 2 ? .25 : -.25), cosmo: .35, echo: .16});
+    this.play('glit', .13 + k * .022, {at: at + L, pan: p * .6, cosmo: .35}); this.play('jing', .1 + k * .015, {at, pan: p}); this.play('fire', .13, {at: .5, pan: p, room: .05, cosmo: 0}); music.duck(.72, .4);
+    if(n >= 5){ for(const c of C.slice(1, 4)) this.note('choir', c - 12, .09, {at, cosmo: .5}); if(n % 5 === 0){ this.play('rise', .3, {at, cosmo: .5}); this.play('jings', .22, {at}); } }   // từ x5: dàn đồng ca và mưa sao, như cực quang hiện ra
+  },
+  full(x){ if(!this.ready('full', 80)) return; const p = this.side(x); this.play('bump', .5, {pan: p}); this.play('boing', .24, {r: 1.75, pan: p, cosmo: .12}); this.play('squk', .1, {at: .1, r: 1.1, pan: p}); },
+  miss(x){ if(!this.ready('miss', 60)) return; const p = this.side(x); this.play('poof', .4, {pan: p}); this.play('crun', .4, {at: .01, pan: p}); this.play('squk', .11, {at: .05, r: .72, pan: p}); },
+  low(){ if(!this.ready('low', 900)) return; const p = this.me(); for(const t of [0, .16]) this.note('glock', 91, .13, {at: t, pan: p + .3 - t * 3, echo: .2}); this.play('heart', .14, {pan: p, cosmo: 0}); },
+  crash(why){
+    if(!this.ready('crash', 200)) return; const p = this.me(), hard = why === 'roof' ? .8 : .55; this.play('crash', hard, {pan: p * .6, room: .3}); music.duck(.5, 1.6);
+    if(why === 'goose'){ this.play('honk', .4, {pan: .1}); this.play('honk', .34, {at: .27, r: .92, pan: .2}); for(let i = 0; i < 3; i++){ this.play('flap', .35, {at: .1 + i * .13, pan: .1 + i * .15}); this.play('honk', .17, {at: 1.05 + i * .16, r: 1.12 + i * .05, pan: .35 + i * .15, cosmo: .3, lp: 2200}); } return; }   // ngỗng đội mũ của Pip, bay đi còn cười
+    if(why === 'pine') this.play('pine', .7, {pan: p, room: .1}); if(why === 'ant') this.play('twang', .5, {pan: p, cosmo: .15}); if(why === 'storm'){ this.play('zap', .62, {pan: p, cosmo: .2}); this.play('thun', .4, {r: 1.35, at: .1}); }
+    this.play('wah', .17, {at: why === 'storm' ? 1.05 : .72, room: .3, cosmo: .1, vary: 0});
+  },
+  away(){ if(!this.ready('away', 200)) return; this.play('fly', .42, {vary: 0, cosmo: .3}); this.play('jings', .2, {r: 1.12}); this.note('glock', 103, .2, {at: 1.55, cosmo: 1, echo: .7}); this.play('glit', .16, {at: 1.58, cosmo: .8}); },
+  phew(){ if(!this.ready('phew', 200)) return; const p = this.me(), C = music.tones(74); this.play('phew', .32, {pan: p, at: .05}); this.note('glock', C[0], .16, {at: .3, pan: p}); this.note('glock', C[2], .18, {at: .42, pan: p}); },
+  honk(x, far){ if(!this.ready('honk', 260)) return; this.play('honk', far ? .12 : .3, {pan: x == null ? .2 : this.side(x), lp: far ? 1500 : 0, cosmo: far ? .3 : .1, vary: .06}); if(far) this.play('honk', .08, {at: .34, r: .93, pan: .7, lp: 1300, cosmo: .3}); },
+  flap(x){ if(!this.ready('flap', 90)) return; const p = this.side(x); for(let i = 0; i < 3; i++) this.play('flap', .34 - i * .07, {at: i * .12, pan: p - i * .22, room: .06}); },
+  fizz(){ if(!this.ready('fizz', 70)) return; this.play('fizz', .45, {pan: this.me() + fr(-.3, .3), vary: .15, room: .05}); },
+  boom(x){ if(!this.ready('boom', 90)) return; this.play('boom', fr(.2, .3), {pan: x == null ? fr(-.7, .7) : this.side(x), vary: .12, cosmo: .3}); },   // pháo hoa ở xa
+  thunder(){ if(!this.ready('thunder', 1500)) return; this.play('thun', .55, {at: .2, pan: fr(-.5, .5), vary: .12, room: 0, cosmo: .16}); },
+  /* giọng nói: Moss trầm ấm sát tai, Pip trong, tuần lộc qua bộ đàm. Lumi không nói bằng miệng mà bằng thuỷ tinh */
+  blip(who, c, k){ if(who === 'Lumi' || !this.ready('blip', 45)) return; const v = 'aeiou'.indexOf((c || 'a').toLowerCase()), i = v < 0 ? (c || 'a').charCodeAt(0) % 5 : v, d = who === 'Moss' ? 'moss' : who === 'Pip' ? 'pip' : 'deer'; this.play(d, {moss: .3, pip: .2, deer: .24}[d], {i: d === 'deer' ? i % 4 : i, r: 1 + Math.sin(k * 1.9) * .07 + (k % 5 === 0 ? .06 : 0), vary: .03, pan: d === 'moss' ? -.18 : d === 'pip' ? .16 : .3, room: .12, cosmo: 0}); },
+  lumi(line){ if(!this.on || !this.ac) return; const ask = line.includes('?'), M = line.startsWith('Home') ? [79, 83, 86, 91] : ask ? [81, 88] : [86, 83]; M.forEach((m, j) => { this.note('glass', m, .16, {at: j * .17, dur: .5, cosmo: .7, echo: .2, pan: .1}); this.note('glock', m + 12, .08, {at: j * .17, cosmo: .7, echo: .25}); }); if(M.length > 2){ this.play('glit', .14, {at: .5, cosmo: .7}); for(const m of [55, 62, 71]) this.note('choir', m, .09, {at: .2, cosmo: .5}); } },
+  sneeze(){ if(!this.on || !this.ac) return; this.hush(); this.nose = this.play('choo', .52, {pan: -.15, room: .3, cosmo: .04, vary: .05}); this.play('jing', .14, {at: .42, pan: -.2}); this.play('jing', .08, {at: .62, pan: -.1}); music.duck(.55, .9); },   // Moss chỉ hắt hơi khi nói dối
+  hush(){ if(this.nose){ this.nose.v.gain.setTargetAtTime(0, this.ac.currentTime, .05); this.nose = null; } },
+  page(){ this.hush(); if(!this.ready('page', 60)) return; this.play('page', .16, {room: .1, cosmo: 0}); this.play('tick', .12, {room: .1, cosmo: 0}); },
+  tap(){ if(!this.ready('tap', 60)) return; this.play('tick', .4, {cosmo: .1}); this.note('glock', 86, .14, {at: .02, echo: .15}); this.play('jing', .1, {at: .02}); },
+  hover(){ if(!this.ready('hover', 70) || this.ac.state !== 'running') return; this.play('tick', .1, {r: 1.5, vary: .08, cosmo: .05}); },
+  /* mốc, thoại, kết */
+  flag(){ if(!this.ready('flag', 300)) return; const at = music.snap(.02), C = music.tones(62); this.play('whoo', .3, {r: .8}); this.run('harp', C.slice(0, 7), .07, .26, {at, cosmo: .35}); this.note('chime', 67, .26, {at: at + .36, cosmo: .5}); this.note('chime', 62, .16, {at: at + .36, cosmo: .5}); this.play('jings', .26, {at}); this.play('glit', .2, {at: at + .3, cosmo: .5}); music.duck(.6, .9); },
+  clear(){                                                        // câu đầu của "We Wish You a Merry Christmas" chơi vội, rồi chuông nhà thờ
+    if(!this.ready('clear', 500)) return; const q = .125, N = [[0, 74], [2, 79], [4, 79], [5, 81], [6, 79], [7, 78], [8, 76], [10, 76], [12, 78], [14, 79]], z = 14 * q; music.duck(.16, 3); for(const [i, m] of N){ this.note('box', m, .42, {at: i * q, cosmo: .3}); this.note('glock', m + 12, .17, {at: i * q, pan: .3, cosmo: .4}); }
+    for(const [i, m] of [[2, 43], [6, 47], [8, 48], [12, 50], [14, 43]]) this.note('tuba', m, .34, {at: i * q, dur: q * 1.6}); for(const i of [2, 5, 8, 11]) this.play('jing', .2, {at: i * q}); for(let i = 0; i < 6; i++) this.play('drum', .1 + i * .05, {at: (11 + i * .5) * q});
+    this.play('drum', .5, {at: z}); this.note('chime', 67, .32, {at: z, cosmo: .6}); this.note('chime', 55, .3, {at: z, cosmo: .6}); this.note('chime', 71, .2, {at: z + .04, cosmo: .6}); for(const m of [55, 59, 62, 67]) this.note('choir', m, .13, {at: z - .1, cosmo: .5}); this.run('harp', [67, 71, 74, 79, 83, 86], .06, .2, {at: z, cosmo: .4}); this.play('jings', .4, {at: z}); this.play('rise', .34, {at: z * .5, cosmo: .5}); this.play('glit', .3, {at: z + .2, cosmo: .6});
+  },
+  start(){ if(!this.ready('start', 100)) return; this.play('jings', .36); this.play('crun', .34, {r: .85}); this.play('whoo', .4, {at: .12, r: .72, cosmo: .15}); this.run('harp', [55, 62, 67, 71, 74], .07, .24, {at: .04, cosmo: .3}); this.note('glock', 91, .16, {at: .42, echo: .3}); },
+  card(){ if(!this.ready('card', 300)) return; this.play('chute', .16, {r: 1.3}); this.play('page', .36, {at: .12}); this.run('harp', [62, 67, 71, 74, 78], .09, .18, {at: .2, cosmo: .4}); this.play('glit', .14, {at: .5, cosmo: .5}); },
+  gust(){ if(!this.ready('gust', 400)) return; this.play('gust', .62, {cosmo: .15}); this.play('rip', .42, {at: .55, pan: -.2}); this.play('page', .4, {at: 1.15, r: .85}); this.play('glit', .1, {at: 1.3, cosmo: .6}); },
+  fall(){ if(!this.ready('fall', 300)) return; this.play('star', .5, {at: .3, cosmo: .5, vary: 0}); this.play('poof', .24, {at: 1.85, r: .8}); this.note('box', 67, .3, {at: 1.9, cosmo: .6}); this.note('box', 74, .26, {at: 2.12, cosmo: .6, echo: .3}); },
+  hug(){ if(!this.ready('hug', 300)) return; for(const m of [55, 59, 62, 69]) this.note('choir', m, .16, {cosmo: .5}); this.run('box', [71, 74, 79], .34, .28, {at: .25, cosmo: .5}); this.play('heart', .5, {at: .3, cosmo: 0}); this.play('heart', .5, {at: 1.25, cosmo: 0}); },
+  stone(at = 0){ if(!this.on || !this.ac) return; this.play('stone', .5, {at, room: .3, pan: .1, vary: .06}); },
+  pat(k, x){ if(!this.ready('pat', 70)) return; const p = this.side(x); this.play(k > .7 ? 'pomf' : 'bump', .14 + .34 * k, {pan: p, vary: .1}); this.play('crun', .1 + .25 * k, {at: .01, pan: p}); },
+  dizzy(x){ const p = this.side(x); this.play('pomf', .6, {pan: p}); this.play('crun', .5, {at: .02, r: .85, pan: p}); this.play('birds', .13, {at: .5, pan: p, cosmo: .3}); },   // Pip cắm đầu xuống tuyết, sao quay vòng
+  slip(){ if(!this.ready('slip', 300)) return; this.play('slip', .5); this.play('creak', .3, {at: .04}); this.play('jing', .16, {at: .05}); },
+  grip(k){ if(!this.on || !this.ac) return; this.play('heart', .32 + k * .35, {r: 1 + k * .15, cosmo: 0}); this.play('creak', .1 + k * .24, {at: .24, pan: -.2 - k * .3, vary: .1}); },   // dây cương tuột dần khỏi tay
+  chute(){ if(!this.ready('chute', 300)) return; this.play('chute', .6); this.run('harp', [79, 74, 71, 67], .12, .18, {at: .15, cosmo: .4}); },
+  boot(){ this.play('gulp', .28, {r: 1.35}); this.play('whoo', .24, {at: .04, r: 1.15}); },
+  oof(){ if(!this.ready('oof', 300)) return; this.play('oof', .7); this.play('squk', .12, {at: .12, r: .8}); this.play('jings', .2, {at: .05}); },
+  melt(){ if(!this.ready('melt', 300)) return; this.play('melt', .5, {cosmo: .5, vary: 0}); },
+  born(){ if(!this.ready('born', 300)) return; this.play('rise', .36, {cosmo: .6}); for(const m of [55, 62, 67, 71, 74]) this.note('choir', m, .13, {cosmo: .6}); this.run('glass', [79, 86, 91], .22, .15, {at: .2, cosmo: .7}); this.note('chime', 67, .2, {at: .5, cosmo: .7}); },
+  mail(){ if(!this.ready('mail', 300)) return; this.play('crun', .3); this.run('box', [71, 74, 78, 76], .3, .3, {at: .1, cosmo: .6, echo: .2}); this.play('glit', .22, {at: .3, cosmo: .6}); }   // vẫn là câu nhạc của Pip
+};
+
+/* BÀN TRỘN: chỉnh to nhỏ từng tiếng ở đây, 1 là giữ nguyên */
+const MIX = {
+  drop: .85, catch: .56, hit: .57, miss: .79, full: .9, low: .89, phew: .61, honk: 1.23, flap: .74, fizz: 1.1, boom: 1.7, thunder: .56,
+  tap: .88, page: 1.52, hover: 1.56, crash: .74, away: .54, blip: 1.88, lumi: .62, sneeze: .75, flag: .95, clear: .58, start: .95, card: 1.19,
+  gust: .7, fall: .57, hug: .59, stone: 1.2, pat: .82, dizzy: .67, slip: .65, grip: .62, chute: .99, boot: .9, oof: .72, melt: .61,
+  born: .64, mail: .85
+};
+for(const k in MIX){ const f = snd[k]; snd[k] = (...a) => { snd.trim = MIX[k]; try{ f.apply(snd, a); }finally{ snd.trim = 1; } }; }
+
+/* ---------- nhạc: dàn nhạc đồ chơi nhịp 3/4, nghe được trọng lượng của xe ----------
+   Xe nặng: kèn tuba to, tiếng tối. Xe nhẹ: chuông, ly thuỷ tinh và dàn đồng ca sáng lên. Trúng liên tiếp thì dàn nhạc dày thêm */
+const midi = n => { const m = /^([A-G])(#?)(\d)$/.exec(n); return {C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11}[m[1]] + (m[2] ? 1 : 0) + 12 * (+m[3] + 1); }, midiHz = m => 440 * 2 ** ((m - 69) / 12);
+const CHORD = {G: 'G2 B3 D4 G4', C: 'C3 C4 E4 G4', Em: 'E2 B3 E4 G4', D: 'D3 A3 D4 F#4', Am: 'A2 A3 C4 E4', A: 'A2 A3 C#4 E4', B: 'B2 B3 D#4 F#4'};
+/* A, B, C tự viết. D: "We Wish You a Merry Christmas" (dân ca Anh). S: nét chuông "Shchedryk" (Leontovych, 1916). Cả hai đã hết bản quyền. Dấu phẩy: hai nốt trong một phách */
 const PART = {
   A: ['B4 D5 F#5 E5 - D5 G5 F#5 B4 D5 - - C5 E5 G5 F#5 - E5 D5 A4 B4 G4 - -', 'G C Em D C D D G'],
   B: ['E5 G5 B5 A5 - F#5 G5 E5 C5 D5 - - E5 D5 C5 B4 D5 G5 A5 F#5 D5 G5 - -', 'C D C G Am G D G'],
-  C: ['E5 G5 B5 A5 - G5 F#5 A5 D5 E5 - - C5 E5 A5 G5 - E5 F#5 D#5 B4 E5 - -', 'Em Am D C Am Em B Em']
+  C: ['E5 G5 B5 A5 - G5 F#5 A5 D5 E5 - - C5 E5 A5 G5 - E5 F#5 D#5 B4 E5 - -', 'Em Am D C Am Em B Em'],
+  D: ['G5 G5,A5 G5,F#5 E5 E5 E5 A5 A5,B5 A5,G5 F#5 D5 D5 B5 B5,C6 B5,A5 G5 E5 D5,D5 E5 A5 F#5 G5 - -', 'G C A D B Em D G', 'D5'],
+  S: ['G5 F#5,G5 E5 G5 F#5,G5 E5 G5 F#5,G5 E5 G5 F#5,G5 E5 B5 A5,B5 G5 A5 G5,A5 F#5 C6 B5,C6 A5 B5 A5,B5 F#5', 'Em G C Am Em D Am B']
 };
-for(const k in PART) PART[k] = PART[k].map(x => x.split(' '));
-const SONG = {title: {bpm: 96, parts: 'AB'}, n0: {bpm: 112, parts: 'AB', bass: .8}, n1: {bpm: 124, parts: 'BA', bass: 1, pluck: 1}, n2: {bpm: 138, parts: 'CC', bass: 1, pluck: .7, drum: 1, wind: 1}, end: {bpm: 80, parts: 'AB'}};
+for(const k in CHORD) CHORD[k] = CHORD[k].split(' ').map(midi);
+for(const k in PART){ const p = PART[k]; p[0] = p[0].split(' ').map(x => x === '-' ? null : x.split(',').map(midi)); p[1] = p[1].split(' '); if(p[2]) p[2] = midi(p[2]); }
+const SONG = {
+  title: {bpm: 96, parts: 'DAB', harp: .8, pad: .5, jing: .55, twk: .3}, n0: {bpm: 112, parts: 'ABD', bass: .8, pluck: .6, pad: .35, jing: .8, whis: .7, twk: .14}, n1: {bpm: 124, parts: 'BAD', bass: 1, pluck: 1, pad: .35, jing: 1, brush: 1, whis: 1, twk: .12},
+  n2: {bpm: 138, parts: 'CS', bass: 1, pluck: .8, pad: .7, jing: .7, brush: .8, drum: 1, th: 1, twk: .08}, end: {bpm: 80, parts: 'AB', harp: .6, pad: .8, twk: .4}
+};
 const music = {
-  name: 'title', beat: 0, next: 0, bus: null, tone: null, tuba: null, bell: null, wind: null,
+  name: 'title', beat: 0, next: 0, bus: null, wet: null, log: [], joy: 0, cnt: 74, dull: false, lite: .4,
   build(){
-    const a = snd.ac; if(this.bus || !a) return; const G = v => { const x = a.createGain(); x.gain.value = v; return x; };
-    this.bus = G(1); this.tone = a.createBiquadFilter(); this.tone.type = 'lowpass'; this.tone.frequency.value = 9000; this.bus.connect(this.tone); this.tone.connect(snd.out);
-    this.tuba = G(.6); this.bell = G(.3); this.wind = G(0); this.tuba.connect(this.bus); this.bell.connect(this.bus); this.wind.connect(this.bus);
-    const n = a.createBufferSource(), f = a.createBiquadFilter(), l = a.createOscillator(), d = G(260); n.buffer = snd.noise; n.loop = true; f.type = 'bandpass'; f.frequency.value = 520; f.Q.value = 1.4; l.frequency.value = .13; l.connect(d); d.connect(f.frequency); n.connect(f); f.connect(this.wind); n.start(); l.start(); this.next = a.currentTime + .1;
+    const a = snd.ac; if(this.bus || !a) return; this.vol = snd.gain(1, snd.gain(.5, snd.pre)); this.soft = snd.gain(1, this.vol); this.tone = snd.filter('lowpass', 9000, .5, 0, this.soft); this.toneW = snd.filter('lowpass', 9000, .5, 0, snd.gain(.6, snd.cosmo)); this.bus = snd.gain(.9, this.tone); this.wet = snd.gain(.9, this.toneW);
+    for(const k of ['low', 'bell', 'air']){ this[k] = snd.gain(.5, this.bus); this[k + 'W'] = snd.gain(.5, this.wet); }
+    const o = this.th = a.createOscillator(), v = this.thv = snd.gain(0, this.bus), l = a.createOscillator(), d = snd.gain(9); v.connect(snd.gain(.6, this.wet)); l.frequency.value = 5.6; l.connect(d); d.connect(o.detune); o.frequency.value = 330; o.connect(v); o.start(); l.start(); this.next = a.currentTime + .1;   // theremin: giọng hát của bão và vũ trụ
   },
   play(name){ if(this.name === name) return; this.name = name; this.beat = 0; if(snd.ac) this.next = Math.max(this.next, snd.ac.currentTime + .25); },
-  muffle(on){ if(this.bus){ const t = snd.ac.currentTime; this.tone.frequency.setTargetAtTime(on ? 420 : 9000, t, on ? .12 : .06); this.bus.gain.setTargetAtTime(on ? .7 : 1, t, .1); } },
-  note(type, f, s, dur, vol, bus){ const a = snd.ac, o = a.createOscillator(), v = a.createGain(); o.type = type; o.frequency.value = f; v.gain.setValueAtTime(.0001, s); v.gain.exponentialRampToValueAtTime(vol, s + .008); v.gain.exponentialRampToValueAtTime(.0001, s + dur); o.connect(v); v.connect(bus); o.start(s); o.stop(s + dur + .02); o.onended = () => v.disconnect(); },
+  muffle(on){ this.dull = on; if(this.bus){ const t = snd.ac.currentTime; for(const f of [this.tone, this.toneW]) f.frequency.setTargetAtTime(on ? 420 : 9000, t, on ? .12 : .06); } },
+  duck(v, d){ if(!this.bus) return; const t = snd.ac.currentTime, g = this.vol.gain; g.cancelScheduledValues(t); g.setTargetAtTime(v, t, .03); g.setTargetAtTime(1, t + d, .4); },   // nhạc lùi lại một chút nhường chỗ cho tiếng quan trọng
+  beatLen(){ return 60 / SONG[this.name].bpm; },
+  now(){ const t = snd.ac ? snd.ac.currentTime + .03 : 0; let c = CHORD.G; for(const [s, x] of this.log) if(s <= t) c = x; return c; },
+  tones(from){ const P = this.now().slice(1).map(m => m % 12), L = []; for(let m = from; L.length < 16; m++) if(P.includes(m % 12)) L.push(m); return L; },   // các nốt thuận tai với hợp âm đang vang, từ thấp lên cao
+  snap(d){ if(!this.bus) return d; const L = this.beatLen() / 4, t = snd.ac.currentTime + d; return this.next + Math.ceil((t - this.next) / L - 1e-3) * L - snd.ac.currentTime; },   // chờ tới nốt móc kép gần nhất
   tick(){
-    const a = snd.ac; if(!a || !snd.on || a.state !== 'running') return; this.build();
-    const lite = clamp((9 - weight()) / 7, 0, 1), t = a.currentTime, q = SONG[this.name];
-    this.tuba.gain.setTargetAtTime(lerp(.95, .12, lite), t, .15); this.bell.gain.setTargetAtTime(lerp(.05, .75, lite), t, .15); this.wind.gain.setTargetAtTime(q.wind ? .5 : 0, t, .6);
-    if(this.next < t - .3) this.next = t + .05;
-    while(this.next < t + .25){ this.step(q, this.beat++, this.next); this.next += 60 / q.bpm; }
+    if(!snd.kit && snd.on && (!D3.on || D3.ready)) snd.forge(); const a = snd.ac; if(!a || !snd.on || a.state !== 'running') return; this.build(); snd.care();
+    const lite = this.lite = clamp((9 - weight()) / 7, 0, 1), t = a.currentTime, q = SONG[this.name], slow = memo || (mode === 'fly' && talk); this.joy += (Math.min(combo, 5) / 5 - this.joy) * .06;
+    for(const [k, v] of [['low', lerp(1, .12, lite)], ['bell', lerp(.08, .95, lite) + this.joy * .15], ['air', lerp(.4, 1, lite)]]) for(const w of ['', 'W']) this[k + w].gain.setTargetAtTime(v, t, .15);
+    this.soft.gain.setTargetAtTime(this.dull ? .75 : talk ? .55 : 1, t, .2); for(const f of [this.tone, this.toneW]) f.frequency.setTargetAtTime(this.dull ? 420 : slow ? 1500 : lerp(4200, 13000, lite), t, this.dull ? .12 : .25);
+    if(this.next < t - .3) this.next = t + .05; if(!snd.bank.box) return;
+    while(this.next < t + .25){ this.step(q, this.beat++, this.next, t); this.next += 60 / q.bpm; }
   },
-  step(q, i, s){
-    const p = PART[q.parts[Math.floor(i / 24) % q.parts.length]], k = i % 24, b = k % 3, L = 60 / q.bpm, ch = CHORD[p[1][Math.floor(k / 3)]].map(hz), n = p[0][k];
-    if(n !== '-'){ let len = 1; while(p[0][k + len] === '-') len++; const f = hz(n); this.note('sine', f, s, .5 + len * L, .3, this.bus); this.note('sine', f * 4.01, s, .14, .06, this.bus); this.note('triangle', f * 2, s, .25, .035, this.bus); }
-    if(q.bass && b === 0){ this.note('triangle', ch[0], s, L * 1.5, .5 * q.bass, this.tuba); this.note('sine', ch[0] / 2, s, L * 1.2, .4 * q.bass, this.tuba); }
-    if(!q.bass && b === 0) this.note('sine', ch[1] / 2, s, L * 2.4, .1, this.bus);
-    if(q.pluck && b) for(const f of ch.slice(1)) this.note('triangle', f, s, .16, .075 * q.pluck, this.bus);
-    if(b) this.note('sine', ch[b] * 4, s + L / 2, .5, .13, this.bell); else this.note('sine', ch[2] * 4, s, .6, .1, this.bell);
-    if(q.drum){ if(b === 0) this.note('sine', 62, s, .16, .5, this.bus); else snd.hiss('highpass', 5200, 7000, .6, .06, .05, Math.max(0, s - snd.ac.currentTime)); }
+  step(q, i, s, now){
+    const n = q.parts.length, c = Math.floor(i / 24), id = q.parts[c % n], p = PART[id], nx = PART[q.parts[(c + 1) % n]], turn = Math.floor(c / n), k = i % 24, b = k % 3, L = 60 / q.bpm, ch = CHORD[p[1][(k - b) / 3]], J = this.joy, R = Math.random;
+    const N = (inst, m, t, g, o) => snd.note(inst, m, g * (.9 + R() * .2), {to: this.bus, wet: this.wet, room: 0, cosmo: .25, ...o, at: t - now + R() * .009}), P = (x, t, g, o) => snd.play(x, g * (.85 + R() * .3), {to: this.bus, wet: this.wet, room: 0, cosmo: .08, ...o, at: t - now + R() * .006});
+    if(!b){ this.log.push([s, ch]); if(this.log.length > 4) this.log.shift(); }
+    const lead = (m, t, g) => { N('box', m, t, .42 * g, {cosmo: .32, echo: .06, pan: -.06}); if(turn % 2 || J > .45) N('glock', m + 12, t, .07 * g * (1 + J), {pan: .25, cosmo: .4}); if(this.lite > .5) N('glass', m + 12, t, .045 * g, {to: this.air, wet: this.airW, cosmo: .6, dur: L * .8}); };
+    const M = p[0][k]; if(M) M.forEach((m, j) => { if(turn && !b && !j && R() < .22) lead(m - (m % 12 === 7 ? 1 : 2), s - .075, .35); lead(m, s + (j ? L * .54 : 0), b || j ? .82 : 1); }); else if(k === 23 && nx[2]) lead(nx[2], s, .8);   // lượt sau thêm nốt láy
+    if(q.bass && !b){ N('tuba', ch[0] - 12, s, .42 * q.bass, {to: this.low, wet: this.lowW, dur: L * 1.7, cosmo: .05}); N('pizz', ch[0], s, .3 * q.bass, {cosmo: .08}); } else if(q.bass && b === 2 && this.lite < .4) N('tuba', ch[0] - 5, s, .3 * q.bass, {to: this.low, wet: this.lowW, dur: L * .6, cosmo: .05});
+    if(!q.bass && !b) N('harp', ch[0], s, .34);
+    if(q.harp) for(const j of [0, 1]){ const e = b * 2 + j; if(e) N('harp', ch[[0, 1, 2, 3, 2, 1][e]], s + j * L * .51, .2 * q.harp, {pan: e % 2 ? .45 : -.45, cosmo: .3}); }
+    if(q.pluck && b) ch.slice(1).forEach((m, j) => N('pizz', m, s + j * .012, .13 * q.pluck, {pan: (j - 1) * .4, cosmo: .12}));
+    if(q.pad && !b) ch.slice(1).forEach((m, j) => N('choir', m, s - .06, .085 * q.pad, {to: this.air, wet: this.airW, dur: L * 2.9, pan: (j - 1) * .3, cosmo: .4}));
+    N('glock', (b ? ch[b] : ch[2]) + 24, b ? s + L * .52 : s, b ? .13 : .1, {to: this.bell, wet: this.bellW, pan: b === 1 ? -.5 : .5, cosmo: .4, echo: .08});
+    if(q.jing && (id !== 'S' || !b)){ P('jing', s, (b ? .055 : .13) * q.jing * (1 + J * .8), {pan: b ? .3 : -.3}); if(J > .5) P('jing', s + L * .52, .05 * q.jing, {pan: -.4}); }
+    if(q.brush && b) P('brush', s, .06 * q.brush, {pan: b === 1 ? -.35 : .35});
+    if(q.whis && !b && (turn % 2 || id === 'D')){ let m = 74, d = 99; for(const x of ch.slice(1)) for(const y of [x + 12, x + 24]) if(y > 66 && y < 85 && y !== this.cnt && Math.abs(y - this.cnt) < d){ d = Math.abs(y - this.cnt); m = y; } this.cnt = m; N('whis', m, s + .03, .06 * q.whis, {dur: L * 2.1, pan: .4, cosmo: .45}); }   // sáo đất hát bè, luôn đi bước ngắn
+    if(q.drum){ if(!b) P('drum', s, .36); if(b === 2) P('drum', s + L * .5, .12, {r: 1.2}); if(k > 21) for(let j = 0; j < 4; j++) P('drum', s + j * L / 4, .1 + (k - 22) * .1 + j * .025, {r: 1.12}); }
+    if(q.th){ const on = id === 'S' || turn % 2; this.thv.gain.setTargetAtTime(on && !b ? .035 : on && b === 2 ? .02 : on ? .03 : 0, s, .15); if(!b) this.th.frequency.setTargetAtTime(midiHz(ch[2] + 12), s, .09); } else if(!b) this.thv.gain.setTargetAtTime(0, s, .2);
+    if(k === 21 && !q.drum) [62, 67, 69, 71, 74, 76, 79, 81, 83, 86].forEach((m, j) => N('harp', m, s + L * (1 + j * .19), .05 + j * .008, {pan: -.6 + j * .13, cosmo: .45}));   // vuốt đàn hạc sang đoạn mới
+    if(R() < q.twk) N('glock', [91, 93, 95, 98, 100, 103][Math.floor(R() * 6)], s + R() * L, .05, {to: this.air, wet: this.airW, pan: R() * 1.8 - .9, cosmo: .9, echo: .5});   // sao lấp lánh ngẫu nhiên
   }
 };
 
@@ -299,11 +541,11 @@ function showTitle(){
 function go(fn){ if(!fadeFn){ fadeFn = fn; } }
 function speak(lines, done, more){ talk = {lines, i: 0, t: 0, n: 0, sn: 0, age: 0, done, ...more}; }
 const halfway = () => note('Halfway! Safe spot.', '#35c2b0');
-function interlude(){ toast = null; speak(STORY.mid[night], () => { hush = .35; halfway(); }, {wait: .45, card: night}); if(night === 2) snd.gust(); else snd.phew(); }   // thoại giữa đêm: thời gian gần như đứng lại, có một món đồ hiện ra
+function interlude(){ toast = null; speak(STORY.mid[night], () => { hush = .35; halfway(); }, {wait: .45, card: night}); if(night === 2) snd.gust(); else snd.card(); }   // thoại giữa đêm: thời gian gần như đứng lại, có một món đồ hiện ra
 /* Hồi tưởng trước món quà cuối: ba khung hình không lời, chạm để qua khung. Khung thứ tư chỉ là mờ dần về trò chơi */
 const MEMO = [4, 3.8, 4.4, .45];
 function recall(){ memo = {i: 0, t: 0}; music.play('end'); snd.fall(); }
-function nextMemo(){ memo.t = 0; if(++memo.i === 1) snd.flag(); else if(memo.i === 2){ snd.stone(.95); snd.stone(1.95); } else if(memo.i > 3){ memo = null; hush = .5; fin.stage = 2; } }
+function nextMemo(){ memo.t = 0; if(++memo.i === 1) snd.hug(); else if(memo.i === 2){ snd.stone(.95); snd.stone(1.95); } else if(memo.i > 3){ memo = null; hush = .5; fin.stage = 2; } }
 function startNight(n, lines){ go(() => { loadNight(n, 0); mode = 'talk'; ui(); snap = {score, homes}; speak(lines.concat(STORY.before[n]), launchNight); }); }
 function newGame(n){ score = homes = oops = 0; hint = n ? 9 : 0; seen = {}; startNight(n, n ? [] : STORY.open); }
 function launchNight(){ mode = 'fly'; modeT = 0; snd.start(); }
@@ -387,10 +629,10 @@ function grab(d){
 }
 function delivered(p, q){
   const quiet = mode === 'title';
-  if(p.done){ say(p.cx, p.top + 30, 'FULL!', COL.shade, 1); bits.push({t: 'box', kind: q.kind, c: q.c, x: p.cx, alt: p.top + 6, vx: rr(-90, 90), vy: 330, life: 2, max: 2, rot: 0, vr: 7}); p.gulp = .6; snd.miss(); show('full', p); return; }
+  if(p.done){ say(p.cx, p.top + 30, 'FULL!', COL.shade, 1); bits.push({t: 'box', kind: q.kind, c: q.c, x: p.cx, alt: p.top + 6, vx: rr(-90, 90), vy: 330, life: 2, max: 2, rot: 0, vr: 7}); p.gulp = .6; snd.full(p.cx); show('full', p); return; }
   p.done = true; p.gulp = 1; let m = 1;
   if(!quiet){
-    combo++; homes++; m = Math.min(5, combo); const v = KINDS[q.kind].pts * m; score += v; freeze = .045; shake = Math.max(shake, 3 + m); snd.hit(combo);
+    combo++; homes++; m = Math.min(5, combo); const v = KINDS[q.kind].pts * m; score += v; freeze = .045; shake = Math.max(shake, 3 + m); snd.hit(combo, p.cx);
     say(p.cx, p.top + 34, '+' + v, '#ffe27a', 1.25 + m * .12); if(m > 1) say(p.cx + 8, p.top + 72, 'x' + m, '#35c2b0', 1 + m * .1);
   }
   confetti(p.cx, p.top + 4, 16 + m * 4); show('hit', p, q, m, quiet);
@@ -398,7 +640,7 @@ function delivered(p, q){
 function confetti(x, alt, n){ if(D3.on){ show('confetti', x, alt, n); return; } for(let i = 0; i < n; i++) bits.push({t: 'conf', c: pick(COL.gifts), x: x + rr(-14, 14), alt, vx: rr(-130, 130), vy: rr(190, 430), life: rr(.8, 1.5), max: 1.5, rot: rr(0, 6), vr: rr(-12, 12)}); }
 function missed(q, a){
   combo = 0; show('miss', q, a); if(!D3.on) puff(q.x, a + 4, 9, COL.snow, 110); bits.push({t: 'flat', kind: q.kind, c: q.c, x: q.x, alt: a + 3, vx: 0, vy: 0, life: 2.4, max: 2.4, rot: 0, vr: 0, still: true});
-  if(mode !== 'title'){ say(q.x, a + 34, 'MISS', COL.shade, .95); snd.miss(); }
+  if(mode !== 'title'){ say(q.x, a + 34, 'MISS', COL.shade, .95); if(!memo) snd.miss(q.x); }
 }
 function puff(x, alt, n, c, v){ if(D3.on){ show('puff', x, alt, n, c === COL.snow, v); return; } for(let i = 0; i < n; i++) bits.push({t: 'puff', c, x: x + rr(-8, 8), alt: alt + rr(-4, 4), vx: rr(-v, v), vy: rr(0, v), life: rr(.35, .7), max: .7, r: rr(3, 8), rot: 0, vr: 0}); }
 function say(x, alt, text, c, k){ floats.push({x, alt, text, c, k, t: 0}); }
@@ -409,7 +651,7 @@ function die(why, who){
   mode = 'dead'; modeT = 0; oops++; end = {why, title: LINES[why][0], line: LINES[why][1]}; combo = 0; toast = null; keepBest(); music.muffle(true); show('die', why, who);
   if(why === 'light'){ snd.away(); return; }
   freeze = why === 'storm' ? .32 : .08; shake = 16; camV = SPD * .7;
-  if(why === 'goose'){ who.hat = true; snd.honk(); say(who.x, who.alt + 44, 'HONK!', '#ffe27a', 1.3); } if(why === 'storm') snd.zap(); snd.crash(); puff(s.x + 20, s.alt - 14, 26, why === 'storm' ? '#4a4560' : COL.snow, 240);
+  if(why === 'goose'){ who.hat = true; say(who.x, who.alt + 44, 'HONK!', '#ffe27a', 1.3); } snd.crash(why); puff(s.x + 20, s.alt - 14, 26, why === 'storm' ? '#4a4560' : COL.snow, 240);
   for(const b of s.bags) bits.push({t: 'box', kind: b.kind, c: b.c, x: s.x - 20 + rr(-14, 14), alt: s.alt + rr(10, 50), vx: rr(-60, 300), vy: rr(160, 520), life: 4, max: 4, rot: rr(0, 6), vr: rr(-10, 10), ax: fr(-6, 6), av: fr(-9, 9), rest: 0});
   end.pip = {x: s.x + 12, alt: s.alt + 34, vx: 190, vy: 470, rot: 0, stuck: 0}; end.sl = {x: s.x, alt: s.alt + 10, vx: 95, vy: 210, rot: -s.tilt, vr: 5}; s.bags = [];
 }
@@ -476,7 +718,7 @@ function tumble(b, dt){
   if(b.av) b.ax += b.av * dt; const a = solidAt(b.x, false) + 8; if(b.alt > a + .5 || b.vy > 60){ b.rest = 0; return; }
   if(b.alt < a){
     const m = slopeAt(b.x), l = Math.hypot(1, m), nx = -m / l, ny = 1 / l, vn = b.vx * nx + b.vy * ny; b.alt = a;
-    if(vn < 0){ const hard = -vn, e = hard > 90 ? .44 : 0, tx = ny, ty = -nx, vt = (b.vx * tx + b.vy * ty) * (hard > 90 ? .82 : 1 - 1.5 * dt); b.vx = tx * vt + nx * hard * e; b.vy = ty * vt + ny * hard * e; b.vr = hard > 90 ? b.vr * .55 - vt * .02 : b.vr; b.av = hard > 90 ? (b.av || 0) * .55 : b.av; if(hard > 130) show('thud', b.x, a - 6, Math.min(1, hard / 480)); }
+    if(vn < 0){ const hard = -vn, e = hard > 90 ? .44 : 0, tx = ny, ty = -nx, vt = (b.vx * tx + b.vy * ty) * (hard > 90 ? .82 : 1 - 1.5 * dt); b.vx = tx * vt + nx * hard * e; b.vy = ty * vt + ny * hard * e; b.vr = hard > 90 ? b.vr * .55 - vt * .02 : b.vr; b.av = hard > 90 ? (b.av || 0) * .55 : b.av; if(hard > 130){ show('thud', b.x, a - 6, Math.min(1, hard / 480)); snd.pat(Math.min(.7, hard / 700), b.x); } }
     b.rest = Math.min(1, (b.rest || 0) + dt * 5); if(b.rest > .3){ const flat = -Math.atan(m), q = Math.PI / 2, k = 1 - Math.exp(-14 * dt), near = (v, o) => Math.round((v - o) / q) * q + o; b.vr *= 1 - k; b.av = (b.av || 0) * (1 - k); b.rot += (near(b.rot, flat) - b.rot) * k; if(b.ax != null) b.ax += (near(b.ax, 0) - b.ax) * k; }
   }
 }
@@ -496,7 +738,7 @@ function update(dt){
       if(o.stuck){ o.stuck += dt; if(o === end.sl){ const m = slopeAt(o.x); o.slide = (o.slide || 0) + (-m * 420 - (o.slide || 0) * 2.6) * dt; o.x += o.slide * dt; const a = solidAt(o.x, false) + 14; o.alt += (a - o.alt) * (1 - Math.exp(-16 * dt)); o.rv = (o.rv || 0) + ((-Math.atan(m) - o.rot) * 120 - (o.rv || 0) * 7) * dt; o.rot += o.rv * dt; } continue; }
       o.vy -= 950 * dt; o.x += o.vx * dt; o.alt += o.vy * dt; o.rot += (o === end.pip ? 9 : o.vr) * dt;
       const a = solidAt(o.x, false) + (o === end.pip ? 0 : 14);
-      if(o.alt <= a && o.vy < 0){ o.alt = a; if(o === end.pip || Math.abs(o.vy) < 140){ o.stuck = .001; if(o !== end.pip){ o.slide = o.vx; o.rv = o.vr; o.rot = Math.atan2(Math.sin(o.rot), Math.cos(o.rot)); } else snd.miss(); show('land', o.x, a, o === end.pip ? 1.2 : 1); } else{ o.vy *= -.35; o.vx *= .5; o.vr *= .4; } show('thud', o.x, a, Math.min(1, Math.abs(o.vy) / 220 + .4)); if(!D3.on) puff(o.x, a, 10, COL.snow, 130); }
+      if(o.alt <= a && o.vy < 0){ o.alt = a; if(o === end.pip || Math.abs(o.vy) < 140){ o.stuck = .001; if(o !== end.pip){ o.slide = o.vx; o.rv = o.vr; o.rot = Math.atan2(Math.sin(o.rot), Math.cos(o.rot)); } else snd.dizzy(o.x); show('land', o.x, a, o === end.pip ? 1.2 : 1); } else{ o.vy *= -.35; o.vx *= .5; o.vr *= .4; snd.pat(1, o.x); } show('thud', o.x, a, Math.min(1, Math.abs(o.vy) / 220 + .4)); if(!D3.on) puff(o.x, a, 10, COL.snow, 130); }
     }
   }
   camX = mode === 'dead' && end.why !== 'light' ? camX + camV * dt : E && E.st > 2 ? camX : s.x - sleighSX;
@@ -506,7 +748,7 @@ function update(dt){
     const d = drops[i]; d.ph += dt * 2.2; if(d.vy){ d.alt += d.vy * dt; if(d.alt <= d.stop){ d.alt = d.stop; d.vy = 0; } }
     if(mode === 'fly' && !fin && Math.abs(d.x - s.x) < 50 && Math.abs(d.alt - s.alt - 6) < 48){ drops.splice(i, 1); grab(d); } else if(d.x < camX - 80) drops.splice(i, 1);
   }
-  for(let i = geese.length - 1; i >= 0; i--){ const q = geese[i]; if(mode !== 'talk') q.x -= (q.hat ? -90 : 50) * dt; q.ph += dt * 2.4; q.alt = q.a0 + Math.sin(q.ph) * 11; if(q.x < camX - 90) geese.splice(i, 1); }
+  for(let i = geese.length - 1; i >= 0; i--){ const q = geese[i]; if(mode !== 'talk') q.x -= (q.hat ? -90 : 50) * dt; q.ph += dt * 2.4; q.alt = q.a0 + Math.sin(q.ph) * 11; if(mode === 'fly' && !q.hat){ if(!q.far && q.x - s.x < SPD * 2.4){ q.far = true; snd.honk(q.x, true); } if(!q.near && q.x - s.x < 130){ q.near = true; snd.flap(q.x); } } if(q.x < camX - 90) geese.splice(i, 1); }
   while(clouds.length && clouds[0].x1 < camX - 120) clouds.shift();
   while(plots.length && plots[0].x < camX - 340) plots.shift();
   for(const p of plots) if(p.type === 'house'){ p.gulp = Math.max(0, p.gulp - dt * 1.9); if(p.done) p.lit = Math.min(1, p.lit + dt * 2.6); }
@@ -537,25 +779,25 @@ const seat = () => { const k = 24 - 74 * (E.slip || 0), c = Math.cos(s.tilt), z 
 const toss = (k, x, alt, vx, vy, vr, wait = 0) => { E.junk.push({k, x, alt, vx, vy, vr, r: 0, wait}); };
 function part(way){
   const [x, alt] = seat(); Object.assign(E, {way, st: 1, t: 0, junk: [], hull: {y: 0, vy: 0, r: 0, k: 1}, me: {x, alt, vx: -26, vy: 30, r: 0, open: 0, openv: 0, star: 0}});
-  if(way === 'go'){ toss('bag', x - 4, alt - 16, -70, 210, 3.4); snd.drop(3); show('go'); } else snd.miss();
+  if(way === 'go'){ toss('bag', x - 4, alt - 16, -70, 210, 3.4); snd.drop(3); show('go'); } else snd.slip();
 }
 function junk(dt, floor){                                       // túi, giày, đá: rơi, nảy, đá thì lăn thêm một đoạn
   for(const q of E.junk){
     if((q.wait -= dt) > 0) continue; q.vy -= 820 * dt; q.x += q.vx * dt; q.alt += q.vy * dt; q.r += q.vr * dt; if(!floor) continue;
-    const a = {bag: 12, boot: 9, stone: 5}[q.k]; if(q.alt > a) continue; q.alt = a; const hard = -q.vy; if(hard > 120){ if(q.k === 'stone') snd.stone(); else snd.miss(); show('thud', q.x, a - 6, Math.min(1, hard / 700)); if(q.k === 'boot' && q.last && !q.out){ q.out = true; toss('stone', q.x + 6, a + 10, 64, 210, -7); } }
+    const a = {bag: 12, boot: 9, stone: 5}[q.k]; if(q.alt > a) continue; q.alt = a; const hard = -q.vy; if(hard > 120){ if(q.k === 'stone') snd.stone(); else snd.pat(Math.min(1, hard / 420), q.x); show('thud', q.x, a - 6, Math.min(1, hard / 700)); if(q.k === 'boot' && q.last && !q.out){ q.out = true; toss('stone', q.x + 6, a + 10, 64, 210, -7); } }
     q.vy = hard > 90 ? hard * .32 : 0; if(q.k === 'stone'){ q.vx *= Math.exp(-1.1 * dt); q.vr = -q.vx / 5; } else{ q.vx *= .5; q.vr = 0; q.r += (Math.round(q.r / 6.283) * 6.283 - q.r) * (1 - Math.exp(-14 * dt)); }
   }
 }
 function drift(dt){                                             // Pip và chiếc xe sau khi chọn
   const m = E.me, h = E.hull, late = E.st > 1; junk(dt, false); if(late || E.t > .7){ if(!late){ E.sx = s.x + lumi.x; E.sy = -s.alt + lumi.y; } }
   if(E.way === 'stay'){
-    if(!late && E.t < .5) m.vy -= 520 * dt; else{ if(!m.pop){ m.pop = true; snd.catch(1); show('puff', m.x, m.alt + 60, 8, true, 90); } m.openv += ((1 - m.open) * 120 - m.openv * 11) * dt; m.open += m.openv * dt; m.vy += (-92 - m.vy) * (1 - Math.exp(-5 * dt)); }
+    if(!late && E.t < .5) m.vy -= 520 * dt; else{ if(!m.pop){ m.pop = true; snd.chute(); show('puff', m.x, m.alt + 60, 8, true, 90); } m.openv += ((1 - m.open) * 120 - m.openv * 11) * dt; m.open += m.openv * dt; m.vy += (-92 - m.vy) * (1 - Math.exp(-5 * dt)); }
     m.vx *= Math.exp(-1.2 * dt); m.r = Math.sin(E.t * 2.4 + (late ? 2 : 0)) * .13 * clamp(m.open, 0, 1); if(late || E.t > .75){ h.vy -= 560 * dt; h.y += h.vy * dt; h.r -= .55 * dt; }
   }else{
     const free = late || E.t > .7, tx = free ? E.sx - 122 : m.x, ta = free ? -E.sy - 30 + Math.sin(T * 1.6) * 7 : m.alt + 30; m.vx += ((tx - m.x) * 8 - m.vx * 4.4) * dt; m.vy += ((ta - m.alt) * 8 - m.vy * 4.4) * dt; m.r = Math.sin(T * 1.3) * .12;
-    for(const [i, at] of [[1, .75], [2, 1.15]]) if(!late && E.t > at && !E['b' + i]){ E['b' + i] = true; toss('boot', m.x + (i * 2 - 3) * 6, m.alt - 32, (i * 2 - 3) * 70, 150, (i * 2 - 3) * 5); toss('stone', m.x + (i * 2 - 3) * 6, m.alt - 36, (i * 2 - 3) * 30, 60, 4, .16); snd.drop(1); }
-    if(!late && E.t > .8){ if(!E.melt){ E.melt = true; show('melt', s.x, s.alt); } h.k = Math.max(0, 1 - (E.t - .8) / 1.1); }
-    if(late){ m.star = ease(clamp(E.t / .8, 0, 1)); if(E.t > .4 && !E.born){ E.born = true; snd.flag(); show('born', m.x, m.alt + 8); } }
+    for(const [i, at] of [[1, .75], [2, 1.15]]) if(!late && E.t > at && !E['b' + i]){ E['b' + i] = true; toss('boot', m.x + (i * 2 - 3) * 6, m.alt - 32, (i * 2 - 3) * 70, 150, (i * 2 - 3) * 5); toss('stone', m.x + (i * 2 - 3) * 6, m.alt - 36, (i * 2 - 3) * 30, 60, 4, .16); snd.boot(); }
+    if(!late && E.t > .8){ if(!E.melt){ E.melt = true; snd.melt(); show('melt', s.x, s.alt); } h.k = Math.max(0, 1 - (E.t - .8) / 1.1); }
+    if(late){ m.star = ease(clamp(E.t / .8, 0, 1)); if(E.t > .4 && !E.born){ E.born = true; snd.born(); show('born', m.x, m.alt + 8); } }
   }
   m.x += m.vx * dt; m.alt += m.vy * dt;
 }
@@ -565,13 +807,13 @@ function updateEnd(dt){
   if(E.st === 0){ s.vy = Math.min(900, s.vy + 620 * dt); s.alt += s.vy * dt; s.x += SPD * Math.max(.2, 1 - E.t * .3) * dt; if(E.t > 3.9){ E.st = .5; E.t = 0; } }
   else if(E.st === .5){
     s.vy += (12 - s.vy) * (1 - Math.exp(-2.6 * dt)); s.alt += s.vy * dt; s.x += 16 * dt; if(E.t > 1.7 && !E.asked){ E.asked = true; speak(STORY.pick, () => { E.ask = .001; }); }
-    if(E.ask){ E.ask += dt; E.slip = clamp((E.ask - .5) / (PICK - .5), 0, 1) ** 1.6; if(E.ask >= PICK) part('stay'); }
+    if(E.ask){ const b = Math.floor(E.ask * 1.15); E.ask += dt; if(Math.floor(E.ask * 1.15) > b) snd.grip(E.slip || 0); E.slip = clamp((E.ask - .5) / (PICK - .5), 0, 1) ** 1.6; if(E.ask >= PICK) part('stay'); }
   }
-  else if(E.st === 1){ s.vy *= Math.exp(-2.6 * dt); s.alt += s.vy * dt; s.x += 16 * dt; drift(dt); if(E.t > 2.4 && !E.said){ E.said = true; snd.flag(); show('home'); speak(STORY.home, () => { E.wait = E.t; }); } if(E.wait && E.t > E.wait + .8){ E.st = 2; E.t = E.lv = 0; } }
+  else if(E.st === 1){ s.vy *= Math.exp(-2.6 * dt); s.alt += s.vy * dt; s.x += 16 * dt; drift(dt); if(E.t > 2.4 && !E.said){ E.said = true; show('home'); speak(STORY.home, () => { E.wait = E.t; }); } if(E.wait && E.t > E.wait + .8){ E.st = 2; E.t = E.lv = 0; } }
   else if(E.st === 2){ const go2 = E.way === 'go'; drift(dt); if(E.t > (go2 ? 1.1 : .1)) E.lv += (go2 ? 620 : 210) * dt; E.sy -= E.lv * dt; if(E.t > (go2 ? 2.5 : 1.5) && !E.cut){ E.cut = true; go(homeScene); } }
   else if(E.st === 3 && E.way === 'go'){ junk(dt, true); if(E.t >= 3.6){ E.st = 4; E.t = 0; speak(STORY.end.go, () => go(later)); } }
-  else if(E.st === 3){ E.pip = lerp(baseY + 60, 122, ease(Math.min(1, E.t / 3))); if(E.t >= 3){ E.st = 4; E.t = 0; E.bump = 1; shake = 7; snd.catch(2); show('land', E.x, 6, 1.6); if(!D3.on) puff(E.x, 60, 14, COL.snow, 150); speak(STORY.end.stay, finale); talk.wait = 1; } }
-  else if(E.st === 4.5){ E.mail.alt = lerp(baseY + 130, 46, ease(clamp((E.t - 2) / 3.2, 0, 1))); if(E.t > 6.2) finale(); else if(E.t > 5.2 && !E.got){ E.got = true; E.bump = .5; snd.flag(); show('melt', E.mail.x, 50); } }
+  else if(E.st === 3){ E.pip = lerp(baseY + 60, 122, ease(Math.min(1, E.t / 3))); if(E.t >= 3){ E.st = 4; E.t = 0; E.bump = 1; shake = 7; snd.oof(); show('land', E.x, 6, 1.6); if(!D3.on) puff(E.x, 60, 14, COL.snow, 150); speak(STORY.end.stay, finale); talk.wait = 1; } }
+  else if(E.st === 4.5){ E.mail.alt = lerp(baseY + 130, 46, ease(clamp((E.t - 2) / 3.2, 0, 1))); if(E.t > 6.2) finale(); else if(E.t > 5.2 && !E.got){ E.got = true; E.bump = .5; snd.mail(); show('melt', E.mail.x, 50); } }
   if(E.st > 3 && E.junk.length) junk(dt, true);
   if(E.bump) E.bump = Math.max(0, E.bump - dt * 1.4);
   if(E.st < 2) camAlt += (s.alt - 330 - camAlt) * (1 - Math.exp(-4.5 * dt));
@@ -1693,7 +1935,7 @@ const paper = (x, y, n, vx, vy, z = 0) => { for(let i = 0; i < many(n); i++){ co
 const burst = (x, y, z, c, k) => {                               // pháo hoa: tia toả theo mặt cầu, đuôi lấp lánh, chớp sáng hắt xuống tuyết
   for(let i = 0; i < many(46); i++){ const u = fr(-1, 1), t = fr(0, TAU), q = sqrt(1 - u * u), v = fr(.86, 1.05) * 330 * k, C = i % 5 ? c : WHITE; emit(STREAK, x, y, z, cos(t) * q * v, u * v, sin(t) * q * v, fr(.8, 1.15), C, 1, 2.1 * k, {g: -85, k: 2}); emit(MOTE, x, y, z, cos(t) * q * v, u * v, sin(t) * q * v, fr(1.2, 2), C, .95, 5.5 * k, {g: -85, k: 2}); }
   for(let i = 0; i < many(16); i++){ const t = fr(0, TAU), v = fr(80, 260) * k; emit(STARF, x, y, z, cos(t) * v, sin(t) * v, 0, fr(.7, 1.2), WHITE, 1, fr(7, 14) * k, {g: -90, k: 1.8, wait: fr(.4, 1)}); }
-  emit(MOTE, x, y, z, 0, 0, 0, .5, c, 1, 190 * k); emit(RAYS, x, y, z, 0, 0, 0, .6, c, .7, 170 * k); flare(x, y - 60, z + 150, 900, c.map(v => v * 1.8), .9); snd.boom();
+  emit(MOTE, x, y, z, 0, 0, 0, .5, c, 1, 190 * k); emit(RAYS, x, y, z, 0, 0, 0, .6, c, .7, 170 * k); flare(x, y - 60, z + 150, 900, c.map(v => v * 1.8), .9); snd.boom(x);
 };
 const rocket = (x, y, z, c, k, wait = 0) => { works.push({x, y: 40, z, to: y, vy: 0, c, k, wait}); };
 
@@ -2011,7 +2253,7 @@ function frame(now){
   if(!paused && $('about').hidden){
     if(fadeFn){ fade += dt * 3.4; if(fade >= 1){ fade = 1; const f = fadeFn; fadeFn = null; f(); } } else if(fade > 0) fade = Math.max(0, fade - dt * 2.8);
     hush = Math.max(0, hush - dt); if(memo && (memo.t += dt) > MEMO[memo.i]) nextMemo();
-    if(talk){ if(talk.wait > 0) talk.wait -= dt; else{ talk.age += dt; const l = talk.lines[talk.i], b = Math.floor(talk.n / 3); talk.t += dt; talk.n = Math.min(l[1].length, talk.n + dt * 46); { const a = l[1].indexOf('Achoo'); talk.sn = a >= 0 && talk.n > a - 8 ? talk.sn + dt : 0; } if(Math.floor(talk.n / 3) > b) snd.blip(l[0]); } }
+    if(talk){ if(talk.wait > 0) talk.wait -= dt; else{ talk.age += dt; const l = talk.lines[talk.i], b = Math.floor(talk.n / 3), z = talk.sn; if(!talk.t && l[0] === 'Lumi') snd.lumi(l[1]); talk.t += dt; talk.n = Math.min(l[1].length, talk.n + dt * 46); { const a = l[1].indexOf('Achoo'); talk.sn = a >= 0 && talk.n > a - 8 ? talk.sn + dt : 0; if(talk.sn && !z) snd.sneeze(); } if(Math.floor(talk.n / 3) > b && !(talk.sn > 0 && talk.sn < 1)) snd.blip(l[0], l[1][Math.floor(talk.n) - 1], b); } }
     if(toast && (toast.t += dt) > toast.dur) toast = null;
     { const to = mode === 'fly' && (talk || (fin && (fin.stage === 1 || fin.stage === 2))) ? .04 : 1; pace += (to - pace) * (1 - Math.exp(-dt * (to < pace ? 14 : 5))); }   // hết thoại thì thời gian nhanh dần lại, kịp cho tay phản ứng
     if(freeze > 0) freeze -= dt; else{ acc += dt * pace; while(acc >= STEP){ update(STEP); acc -= STEP; if(freeze > 0){ acc = 0; break; } } }
@@ -2026,7 +2268,7 @@ function act(){
   snd.unlock(); if(!$('about').hidden) return;
   if(paused){ paused = false; return; } if(fadeFn) return;
   if(memo){ if(memo.t > .6 && memo.i < 3) nextMemo(); return; }
-  if(talk){ if(talk.wait > 0) return; const l = talk.lines[talk.i][1]; if(talk.n < l.length){ talk.n = l.length; return; } if(++talk.i < talk.lines.length){ talk.n = talk.t = 0; return; } const f = talk.done; talk = null; f(); return; }
+  if(talk){ if(talk.wait > 0) return; const l = talk.lines[talk.i][1]; if(talk.n < l.length){ talk.n = l.length; return; } snd.page(); if(++talk.i < talk.lines.length){ talk.n = talk.t = 0; return; } const f = talk.done; talk = null; f(); return; }
   if(mode === 'title') newGame(0);
   else if(mode === 'fly'){ if(hush > 0) return; if(!fin || fin.stage === 0) drop(); else if(fin.stage === 2) letGo(); }
   else if(mode === 'dead'){ if(modeT > .5) retry(); }
@@ -2036,8 +2278,9 @@ function act(){
 function ui(){
   const on = mode === 'title'; $('menu').hidden = !on; $('home').hidden = on; $('n2').hidden = unlocked < 1; $('n3').hidden = unlocked < 2;
 }
-function about(on){ $('about').hidden = !on; $('menu').hidden = on || mode !== 'title'; if(on){ $('box').scrollTop = 0; $('box').focus(); } else $('how').focus(); }
-const click = (id, fn) => { $(id).addEventListener('click', () => { snd.unlock(); $(id).blur(); fn(); }); };
+function about(on){ $('about').hidden = !on; $('menu').hidden = on || mode !== 'title'; if(on){ $('box').scrollTop = 0; $('box').focus(); snd.page(); } else $('how').focus(); }
+const click = (id, fn) => { $(id).addEventListener('click', () => { snd.unlock(); snd.tap(); $(id).blur(); fn(); }); };
+for(const b of document.querySelectorAll('button')) b.addEventListener('pointerenter', e => { if(e.pointerType === 'mouse') snd.hover(); });
 cv.addEventListener('pointerdown', e => { if(e.pointerType === 'mouse' && e.button !== 0) return; e.preventDefault(); window.focus(); act(); });
 cv.addEventListener('contextmenu', e => e.preventDefault());
 for(const ev of ['touchend', 'click']) document.addEventListener(ev, () => snd.unlock(), {passive: true});   // iPhone chỉ mở tiếng ở cuối lần chạm
@@ -2049,7 +2292,7 @@ addEventListener('keydown', e => {
 document.addEventListener('visibilitychange', () => { if(document.hidden){ if(mode === 'fly') paused = true; if(snd.ac) snd.ac.suspend().catch(() => {}); } else if(snd.on && snd.ac) snd.ac.resume().catch(() => {}); });
 addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 200));
 $('snd').setAttribute('aria-pressed', snd.on);
-$('snd').addEventListener('click', () => { snd.on = !snd.on; store.set('sound', snd.on ? '1' : '0'); $('snd').setAttribute('aria-pressed', snd.on); if(snd.on) snd.unlock(); else if(snd.ac) snd.ac.suspend().catch(() => {}); $('snd').blur(); });
+$('snd').addEventListener('click', () => { snd.on = !snd.on; store.set('sound', snd.on ? '1' : '0'); $('snd').setAttribute('aria-pressed', snd.on); if(snd.on){ snd.unlock(); snd.tap(); } else if(snd.ac) snd.ac.suspend().catch(() => {}); $('snd').blur(); });
 click('play', () => { if(!fadeFn) newGame(0); }); click('n2', () => { if(!fadeFn) newGame(1); }); click('n3', () => { if(!fadeFn) newGame(2); });
 click('how', () => about(true)); click('back', () => about(false)); click('home', () => { paused = false; go(showTitle); });
 setInterval(() => music.tick(), 60);
