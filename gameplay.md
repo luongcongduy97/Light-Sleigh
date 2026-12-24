@@ -60,6 +60,8 @@ Chạm là hỏng. Vùng va chạm nhỏ hơn hình vẽ một chút. Ngỗng v�
 | 3 The Storm | 85 giây | 280 | Mây bão, bánh trái cây, thả món cuối cùng để kết thúc |
 
 - Giữa mỗi đêm có một mốc. Thua sau mốc thì chơi lại từ mốc, giữ điểm lúc qua mốc.
+- Qua mốc có vài câu thoại. Lúc đó thời gian gần như đứng lại, chạm chỉ để đọc tiếp và không thể thua. Mỗi lượt chơi chỉ kể một lần, và đợi lúc không có ngỗng ngay trước mặt mới kể.
 - Cuối đêm 3 không còn quà để nhặt và không thể thua: thả hết, rồi tự tay thả món cuối cùng (+1000 điểm).
+- Sau đó là lựa chọn cuối: chạm để thả túi thư (kết 2), hoặc không làm gì trong 8 giây để giữ túi (kết 1). Điểm không đổi theo kết.
 - Quà tiếp tế tự điều chỉnh: gần hết quà, hoặc sắp gặp bão mà xe còn nhẹ, thì Moss thả dù ngay trước mặt. Quá nặng thì ngừng.
 - Bản đồ từng đêm và mọi thông số nằm ở đầu phần script của `index.html`.

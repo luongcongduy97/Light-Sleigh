@@ -25,8 +25,8 @@ Mỗi đêm đổi màu trời: đêm 1 tím trong, đêm 2 xanh lục có cực
 ## Nhân vật
 - **Xe:** thân sơn đỏ hình thuyền, viền và càng cong bằng vàng, phù hiệu phong thư, chuông nhỏ, đèn đuôi. Đống quà sau xe chính là đồng hồ trọng lượng, nhìn là biết còn bao nhiêu.
 - **Pip:** đầu tròn, mũ len có quả bông, áo khoác xanh, túi thư, khăn len dài bay theo gió.
-- **Lumi:** sao năm cánh bo tròn, có mặt, kéo xe bằng dây ruy băng. Xe nặng thì đổ mồ hôi, xe nhẹ thì cười và kéo thẳng lên.
-- **Moss:** tuần lộc già trùm chăn, mắt lim dim, ngậm nhiệt kế. Mũi nâu bình thường.
+- **Lumi:** sao năm cánh bo tròn, có mặt, kéo xe bằng dây ruy băng. Xe nặng thì đổ mồ hôi, xe nhẹ thì cười và kéo thẳng lên. Mỗi đêm sáng yếu hơn một chút, về trời thì sáng lại.
+- **Moss:** tuần lộc già trùm chăn, mắt lim dim, ngậm nhiệt kế. Mũi nâu bình thường. Từ đêm 3, khi đã nhận là nói dối, thì hết ngậm nhiệt kế.
 - **Ngỗng:** thân tròn, cánh ba lớp lông vỗ thật, mỏ cam mở được, mặt cau có.
 
 ## Cảnh nền
@@ -47,7 +47,11 @@ Sao và trăng có mây mỏng trôi qua, dãy núi và hai lớp đồi thông 
 | Dính bão | Sét rẽ nhánh quanh xe, Pip và xe cháy đen bốc khói |
 | Xe lướt gần cây | Cây uốn rồi bật lại, rũ tuyết |
 | Qua mốc, qua đêm, kết | Pháo giấy, pháo hoa, ngôi sao trên cổng xoay |
-| Đoạn kết | Máy quay bay lên xuyên mây, Lumi về chỗ giữa các vì sao, Pip rơi dù trúng Moss |
+| Mốc giữa đêm | Một món đồ hiện ra: lát bánh của Ada, bức vẽ cũ, lá thư của Moss |
+| Hồi tưởng | Ba khung hình 2D không lời, phủ kín màn hình |
+| Lựa chọn | Xe trên tầng mây, Pip tuột dần về đuôi xe |
+| Kết 1, ở lại | Pip ôm túi rơi dù trúng Moss, xe rơi, Lumi nhìn xuống phố rồi bay lên |
+| Kết 2, đi lên | Túi, giày và đá rơi xuống, xe tan thành sao, Pip hoá thành ngôi sao quấn khăn. Một mùa đông sau có lá thư sáng gửi Moss |
 
 Bảng điểm cũng có lò xo: số chạy dần, ô trọng lượng nảy vào và rơi ra, chữ to rơi từng con. Chuyển cảnh khép lại thành hình ngôi sao.
 

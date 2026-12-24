@@ -26,7 +26,7 @@ C  E5 G5 B5  | A5 -- G5  | F#5 A5 D5 | E5 -- -- | C5 E5 A5 | G5 -- E5  | F#5 D#5
 | Đêm 1 | 112 | Thêm bass nhẹ |
 | Đêm 2 | 124 | Thêm tiếng gảy dây |
 | Đêm 3 | 138 | Chuyển Mi thứ, thêm trống nhẹ và tiếng gió |
-| Kết | 80 | Hộp nhạc một mình, nốt cuối ngân dài |
+| Hồi tưởng và kết | 80 | Hộp nhạc một mình, nốt cuối ngân dài |
 
 ## Hiệu ứng
 | Khi nào | Âm thanh |
@@ -39,7 +39,8 @@ C  E5 G5 B5  | A5 -- G5  | F#5 A5 D5 | E5 -- -- | C5 E5 A5 | G5 -- E5  | F#5 D#5
 | Đâm | Tiếng ồn vỡ và tuba tụt giọng |
 | Bay mất | Còi trượt lên rất cao, im một nhịp, rồi "ting" |
 | Ngỗng | "Honk" |
-| Lời thoại | Tiếng "bíp" ngắn theo chữ: Moss trầm, Pip vừa, Lumi cao |
+| Lời thoại | Tiếng "bíp" ngắn theo chữ: Moss trầm, Pip vừa, Lumi cao, giọng lạ trong bộ đàm hơi trầm |
+| Hồi tưởng | Sao rơi: tiếng rít dài đi xuống rồi hai nốt chuông. Đá bỏ vào giày: "cộc" |
 | Qua mốc, xong đêm | Chuông rải đi lên |
 | Thua | Nhạc nghẹt lại như nghe dưới tuyết, chơi lại thì mở ra |
 | Sét | Nổ lách tách, sấm trầm |
